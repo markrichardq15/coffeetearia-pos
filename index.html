@@ -921,7 +921,8 @@
       window.syncToCloud = async (patch) => {
         if (!fbUser) return;
         try {
-          await setDoc(sharedDocRef(), patch, { merge: true });
+          const cleanPatch = JSON.parse(JSON.stringify(patch));
+          await setDoc(sharedDocRef(), cleanPatch, { merge: true });
         } catch (err) {
           console.error('Cloud sync save error:', err);
         }
