@@ -2279,22 +2279,9 @@
       });
     });
 
-    // Initial Boot
-    (function setupPWAManifest() {
-      const manifest = {
-        name: 'CoffeeTeaRia POS',
-        short_name: 'CoffeeTeaRia',
-        start_url: '.',
-        display: 'standalone',
-        background_color: '#F8F9FA',
-        theme_color: '#502825',
-      };
-      const link = document.getElementById('pwaManifest');
-      if (link) {
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-        link.href = URL.createObjectURL(blob);
-      }
-    })();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
     applySavedLogo();
     updateMuteUI();
