@@ -2188,12 +2188,41 @@
     document.getElementById('newItemImageFile')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      const fn = document.getElementById('newItemFileName');
+      fn.textContent = `Compressing: ${file.name}...`;
+      fn.classList.remove('hidden');
+
       const reader = new FileReader();
       reader.onload = () => {
-        uploadedNewItemImage = reader.result;
-        const fn = document.getElementById('newItemFileName');
-        fn.textContent = `Selected: ${file.name}`;
-        fn.classList.remove('hidden');
+        // Bypass canvas compression for SVG files to keep crisp vector quality & tiny size
+        if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
+          uploadedNewItemImage = reader.result;
+          fn.textContent = `Selected: ${file.name} (vector SVG)`;
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 320;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          uploadedNewItemImage = canvas.toDataURL('image/webp', 0.8);
+          fn.textContent = `Selected: ${file.name} (optimized)`;
+        };
+        img.onerror = () => {
+          uploadedNewItemImage = reader.result;
+          fn.textContent = `Selected: ${file.name}`;
+        };
+        img.src = reader.result;
       };
       reader.readAsDataURL(file);
     });
