@@ -1207,7 +1207,7 @@
           : `<i data-lucide="coffee" class="w-7 h-7 text-gray-400"></i>`;
         return `
           <button type="button" data-item-id="${item.id}" class="product-card text-left bg-white border border-gray-200 rounded-2xl p-3 flex flex-col gap-2.5 hover:border-gray-300 transition-all tap-scale ${unavailCls}">
-            <div class="w-full aspect-square rounded-xl bg-gray-100 overflow-hidden flex items-center justify-center relative">
+            <div class="w-full aspect-square rounded-xl bg-gray-transparent overflow-hidden flex items-center justify-center relative">
               ${imgHtml}
               ${!item.available ? '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-gray-900/80 text-white text-[10px] font-medium">Unavailable</span>' : ''}
             </div>
