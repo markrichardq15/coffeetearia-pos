@@ -986,7 +986,42 @@
       try {
         localStorage.setItem(key, JSON.stringify(val));
       } catch {}
+      if (typeof window.syncToCloud === 'function') {
+        const map = {
+          [KEYS.menu]: 'menu',
+          [KEYS.categories]: 'categories',
+          [KEYS.orders]: 'orders',
+          [KEYS.payments]: 'payments',
+        };
+        if (map[key]) window.syncToCloud({ [map[key]]: val });
+      }
     }
+
+    window.applyCloudState = function(data) {
+      if (!data) return;
+      if (typeof data.logo === 'string') {
+        try { localStorage.setItem(KEYS.logo, data.logo); } catch {}
+        applySavedLogo();
+      }
+      if (Array.isArray(data.categories)) {
+        categories = data.categories;
+        renderCategories();
+      }
+      if (Array.isArray(data.menu)) {
+        menu = data.menu;
+        renderProducts();
+      }
+      if (Array.isArray(data.orders)) {
+        orders = data.orders;
+        updatePreparingBadge();
+        if (currentView === 'preparing') renderPreparingOrders();
+        if (currentView === 'analytics') renderAnalytics();
+      }
+      if (Array.isArray(data.payments)) {
+        paymentGateways = data.payments;
+        renderPayments();
+      }
+    };
 
     const DEFAULT_CATEGORIES = ['Milk Tea', 'Fruiteas', 'Frappe', 'Snacks'];
     const DEFAULT_MENU = [
@@ -1889,6 +1924,9 @@
       const reader = new FileReader();
       reader.onload = () => {
         localStorage.setItem(KEYS.logo, reader.result);
+        if (typeof window.syncToCloud === 'function') {
+          window.syncToCloud({ logo: reader.result });
+        }
         applySavedLogo();
         showToast('Logo updated');
       };
