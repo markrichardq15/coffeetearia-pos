@@ -891,6 +891,73 @@
     </div>
   </div>
 
+<!-- Firebase Cloud Sync (Logo, QR Codes, Menu, Orders) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'coffeetearia-pos';
+    const defaultFirebaseConfig = {
+      apiKey: "AIzaSyB7j7UbYfXiog3OpexeQ16MoDZmfe4BdSE",
+      authDomain: "coffeetearia-pos.firebaseapp.com",
+      projectId: "coffeetearia-pos",
+      storageBucket: "coffeetearia-pos.firebasestorage.app",
+      messagingSenderId: "151347664339",
+      appId: "1:151347664339:web:803ecc7bee85efec584b26",
+      measurementId: "G-BXZ62P1H66"
+    };
+    const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : defaultFirebaseConfig;
+
+    if (rawConfig) {
+      const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+      const fbApp = initializeApp(firebaseConfig);
+      const fbAuth = getAuth(fbApp);
+      const fbDb = getFirestore(fbApp);
+
+      let fbUser = null;
+      const sharedDocRef = () => doc(fbDb, 'artifacts', appId, 'public', 'data', 'pos_state', 'shared');
+
+      window.syncToCloud = async (patch) => {
+        if (!fbUser) return;
+        try {
+          await setDoc(sharedDocRef(), patch, { merge: true });
+        } catch (err) {
+          console.error('Cloud sync save error:', err);
+        }
+      };
+
+      (async () => {
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            const cred = await signInWithCustomToken(fbAuth, __initial_auth_token);
+            fbUser = cred.user;
+          } else {
+            const cred = await signInAnonymously(fbAuth);
+            fbUser = cred.user;
+          }
+          if (!fbUser) return;
+
+          onSnapshot(
+            sharedDocRef(),
+            (snap) => {
+              if (!snap.exists()) return;
+              const data = snap.data();
+              if (typeof window.applyCloudState === 'function') {
+                window.applyCloudState(data);
+              }
+            },
+            (err) => {
+              console.error('Cloud sync listener error:', err);
+            }
+          );
+        } catch (err) {
+          console.error('Cloud auth error:', err);
+        }
+      })();
+    }
+  </script>
+  
   <script>
     // =========================================================================
     // STATE & PERSISTENCE
