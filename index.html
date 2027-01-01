@@ -892,10 +892,11 @@
   </div>
 
 <!-- Firebase Cloud Sync (Logo, QR Codes, Menu, Orders) -->
+<!-- Firebase Cloud Sync (Unlimited Orders + Shared Menu/Logo/QR) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'coffeetearia-pos';
     const defaultFirebaseConfig = {
@@ -917,6 +918,8 @@
 
       let fbUser = null;
       const sharedDocRef = () => doc(fbDb, 'artifacts', appId, 'public', 'data', 'pos_state', 'shared');
+      const ordersColRef = () => collection(fbDb, 'artifacts', appId, 'public', 'data', 'orders');
+      const orderDocRef = (orderId) => doc(fbDb, 'artifacts', appId, 'public', 'data', 'orders', orderId);
 
       window.syncToCloud = async (patch) => {
         if (!fbUser) return;
@@ -925,6 +928,27 @@
           await setDoc(sharedDocRef(), cleanPatch, { merge: true });
         } catch (err) {
           console.error('Cloud sync save error:', err);
+        }
+      };
+
+      // Save a single order into its own Firestore document (NO 1MB total limit!)
+      window.syncOrderToCloud = async (order) => {
+        if (!fbUser || !order || !order.id) return;
+        try {
+          const cleanOrder = JSON.parse(JSON.stringify(order));
+          await setDoc(orderDocRef(order.id), cleanOrder);
+        } catch (err) {
+          console.error('Order sync error:', err);
+        }
+      };
+
+      // Delete a single order document from Firestore
+      window.deleteOrderFromCloud = async (orderId) => {
+        if (!fbUser || !orderId) return;
+        try {
+          await deleteDoc(orderDocRef(orderId));
+        } catch (err) {
+          console.error('Order delete error:', err);
         }
       };
 
@@ -939,19 +963,21 @@
           }
           if (!fbUser) return;
 
-          onSnapshot(
-            sharedDocRef(),
-            (snap) => {
-              if (!snap.exists()) return;
-              const data = snap.data();
-              if (typeof window.applyCloudState === 'function') {
-                window.applyCloudState(data);
-              }
-            },
-            (err) => {
-              console.error('Cloud sync listener error:', err);
+          onSnapshot(sharedDocRef(), (snap) => {
+            if (!snap.exists()) return;
+            if (typeof window.applyCloudState === 'function') {
+              window.applyCloudState(snap.data());
             }
-          );
+          }, (err) => console.error('Cloud sync listener error:', err));
+
+          onSnapshot(ordersColRef(), (snapshot) => {
+            const cloudOrders = [];
+            snapshot.forEach((docSnap) => cloudOrders.push(docSnap.data()));
+            cloudOrders.sort((a, b) => (a.id > b.id ? 1 : -1));
+            if (typeof window.applyCloudOrders === 'function') {
+              window.applyCloudOrders(cloudOrders);
+            }
+          }, (err) => console.error('Orders sync listener error:', err));
         } catch (err) {
           console.error('Cloud auth error:', err);
         }
@@ -983,7 +1009,7 @@
       }
     }
 
-    function saveJSON(key, val) {
+function saveJSON(key, val) {
       try {
         localStorage.setItem(key, JSON.stringify(val));
       } catch {}
@@ -991,12 +1017,20 @@
         const map = {
           [KEYS.menu]: 'menu',
           [KEYS.categories]: 'categories',
-          [KEYS.orders]: 'orders',
           [KEYS.payments]: 'payments',
         };
         if (map[key]) window.syncToCloud({ [map[key]]: val });
       }
     }
+
+    window.applyCloudOrders = function(cloudOrders) {
+      if (!Array.isArray(cloudOrders)) return;
+      orders = cloudOrders;
+      try { localStorage.setItem(KEYS.orders, JSON.stringify(orders)); } catch {}
+      updatePreparingBadge();
+      if (currentView === 'preparing') renderPreparingOrders();
+      if (currentView === 'analytics') renderAnalytics();
+    };
 
     window.applyCloudState = function(data) {
       if (!data) return;
@@ -1541,6 +1575,9 @@
       };
       orders.push(newOrder);
       saveJSON(KEYS.orders, orders);
+      if (typeof window.syncOrderToCloud === 'function') {
+        window.syncOrderToCloud(newOrder);
+      }
       cart = [];
       if (nameInput) nameInput.value = '';
       renderCart();
@@ -1653,6 +1690,9 @@
           ord.status = 'completed';
           expandedOrderIds.delete(id);
           saveJSON(KEYS.orders, orders);
+          if (typeof window.syncOrderToCloud === 'function') {
+            window.syncOrderToCloud(ord);
+          }
           updatePreparingBadge();
           playSound('confirm');
           showToast(`Order ${ord.number} marked as done`);
