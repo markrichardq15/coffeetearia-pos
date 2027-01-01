@@ -1,0 +1,2296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#502825" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CoffeeTeaRia" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link id="pwaManifest" rel="manifest" href="./manifest.json" />
+  <title>CoffeeTeaRia — Point of Sale</title>
+  <!-- Geist Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- jsQR (decode uploaded QR image) & QRCode.js (regenerate crisp HD QR) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Geist', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              DEFAULT: '#502825',
+              hover: '#3f1f1d',
+              active: '#2e1615',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Geist', system-ui, -apple-system, sans-serif;
+    }
+    body {
+      background-color: #F8F9FA;
+      color: #111827;
+      overscroll-behavior-y: none;
+    }
+    /* Smooth custom scrollbars */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #D1D5DB;
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: #9CA3AF;
+    }
+    /* Modal & Drawer Transitions */
+    .modal-backdrop {
+      transition: opacity 200ms ease;
+    }
+    .modal-panel {
+      transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+    }
+    .btn-cta {
+      background-color: #502825;
+      color: #FFFFFF;
+      transition: background-color 150ms ease, transform 100ms ease, opacity 150ms ease;
+    }
+    .btn-cta:hover:not(:disabled) {
+      background-color: #3f1f1d;
+    }
+    .btn-cta:active:not(:disabled) {
+      transform: scale(0.985);
+      background-color: #2e1615;
+    }
+    .btn-cta:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .tap-scale {
+      transition: transform 100ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+    .tap-scale:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    @keyframes slideUpToast {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-animate {
+      animation: slideUpToast 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    /* Modern toggle switch */
+    .toggle-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background-color: #D1D5DB;
+      transition: background-color 180ms ease;
+      cursor: pointer;
+    }
+    .toggle-switch[data-checked="true"] {
+      background-color: #10B981;
+    }
+    .toggle-switch[data-sound="true"][data-checked="true"] {
+      background-color: #111827;
+    }
+    .toggle-thumb {
+      position: absolute;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background-color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.18);
+      transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .toggle-switch[data-checked="true"] .toggle-thumb {
+      transform: translateX(16px);
+    }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col overflow-hidden select-none">
+
+  <!-- TOP HEADER -->
+  <header class="bg-white border-b border-gray-200 px-3 sm:px-5 h-16 flex items-center justify-between gap-2 shrink-0 z-30 relative">
+    <!-- Brand / Uploadable Logo -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="logoUploadBtn" type="button" title="Click to upload CoffeeTeaRia logo"
+        class="relative w-10 h-10 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden shrink-0 hover:border-gray-300 tap-scale group">
+        <img id="brandLogoImg" alt="CoffeeTeaRia Logo" class="w-full h-full object-cover hidden" />
+        <i id="brandLogoFallback" data-lucide="coffee" class="w-5 h-5 text-gray-700"></i>
+        <span class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+          <i data-lucide="camera" class="w-3.5 h-3.5 text-white"></i>
+        </span>
+      </button>
+      <input id="logoFileInput" type="file" accept="image/*" class="hidden" />
+      <div class="min-w-0">
+        <h1 class="text-[15px] sm:text-base font-medium text-gray-900 leading-tight truncate">CoffeeTeaRia</h1>
+        <p class="text-[11px] text-gray-500 leading-tight hidden sm:block">Point of Sale</p>
+      </div>
+    </div>
+
+    <!-- Desktop Navigation Switcher (hidden on mobile, moved to bottom bar) -->
+    <nav class="hidden md:flex items-center bg-gray-100 p-1 rounded-xl gap-1" aria-label="Main navigation">
+      <button type="button" data-view="pos"
+        class="nav-tab flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-all bg-white text-gray-900 shadow-sm">
+        <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+        <span>POS Menu</span>
+      </button>
+      <button type="button" data-view="preparing"
+        class="nav-tab flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-all text-gray-600 hover:text-gray-900">
+        <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+        <span>Preparing Orders</span>
+        <span id="preparingBadge" class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-medium bg-gray-200 text-gray-700">0</span>
+      </button>
+      <button type="button" data-view="analytics"
+        class="nav-tab flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-all text-gray-600 hover:text-gray-900">
+        <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+        <span>Analytics</span>
+      </button>
+      <button type="button" data-view="payment"
+        class="nav-tab flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-all text-gray-600 hover:text-gray-900">
+        <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+        <span>Payment</span>
+      </button>
+    </nav>
+
+    <!-- Hamburger Menu Button (Mobile & Desktop) -->
+    <div class="relative shrink-0">
+      <button id="hamburgerBtn" type="button" aria-label="Open menu" aria-expanded="false"
+        class="w-10 h-10 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-gray-700 hover:bg-gray-50 hover:text-gray-900 tap-scale">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Hamburger Dropdown Menu -->
+      <div id="hamburgerMenu" class="hidden absolute right-0 top-12 w-64 bg-white border border-gray-200 rounded-2xl shadow-xl p-2 z-50">
+        <button id="menuAddItemBtn" type="button"
+          class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-gray-800 hover:bg-gray-100 transition-colors text-left">
+          <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
+            <i data-lucide="plus" class="w-4 h-4 text-gray-700"></i>
+          </div>
+          <div>
+            <p class="text-[13px] font-medium text-gray-900 leading-tight">Add New Item</p>
+            <p class="text-[11px] text-gray-500 leading-tight mt-0.5">Add product to menu</p>
+          </div>
+        </button>
+
+        <div class="my-1.5 border-t border-gray-100"></div>
+
+        <div class="flex items-center justify-between px-3 py-2.5 rounded-xl">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
+              <i id="soundMenuIcon" data-lucide="volume-2" class="w-4 h-4 text-gray-700"></i>
+            </div>
+            <div>
+              <p class="text-[13px] font-medium text-gray-900 leading-tight">Sound effects</p>
+              <p id="soundMenuLabel" class="text-[11px] text-gray-500 leading-tight mt-0.5">On</p>
+            </div>
+          </div>
+          <button id="soundToggleSwitch" type="button" role="switch" aria-checked="true" data-sound="true" data-checked="true" class="toggle-switch">
+            <span class="toggle-thumb"></span>
+          </button>
+        </div>
+        <!-- Sound Volume Slider -->
+        <div class="px-3 pb-2.5 pt-0.5">
+          <div class="flex items-center justify-between text-[11px] text-gray-500 mb-1">
+            <span>Volume</span>
+            <span id="soundVolumeValue">100%</span>
+          </div>
+          <input id="soundVolumeSlider" type="range" min="0" max="100" value="100"
+            class="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#502825]" />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT AREA (swipeable horizontally on touch devices) -->
+  <main id="mainSwipeArea" class="flex-1 flex overflow-hidden relative pb-16 md:pb-0">
+
+    <!-- ==================== VIEW 1: POS MENU ==================== -->
+    <section id="view-pos" class="view-section flex-1 flex w-full min-h-0 overflow-hidden">
+      <!-- Left Side: Categories + Product Grid -->
+      <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <!-- Toolbar: Category Filter Pills & Add Milk Add-on -->
+        <div class="bg-white border-b border-gray-200 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+          <!-- Category Pills -->
+          <div id="categoryPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 flex-1 min-w-0">
+            <!-- Rendered via JS -->
+          </div>
+          <!-- Milk Add-on Button -->
+          <button id="openMilkAddonBtn" type="button"
+            class="shrink-0 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs sm:text-[13px] text-gray-700 hover:bg-gray-50 hover:border-gray-300 tap-scale">
+            <i data-lucide="droplets" class="w-3.5 h-3.5 text-gray-500"></i>
+            <span class="hidden sm:inline">Add Milk Add-on</span>
+            <span class="sm:hidden">+ Milk</span>
+          </button>
+        </div>
+
+        <!-- Product Grid -->
+        <div id="productGridWrap" class="flex-1 min-h-0 overflow-y-auto thin-scroll p-3 sm:p-5 pb-40 md:pb-44 lg:pb-8">
+          <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4">
+            <!-- Product cards rendered via JS (NO PRICES displayed on cards) -->
+          </div>
+          <div id="emptyMenuState" class="hidden flex-col items-center justify-center py-20 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center mb-3">
+              <i data-lucide="coffee" class="w-6 h-6 text-gray-400"></i>
+            </div>
+            <p class="text-sm text-gray-700">No items in this category</p>
+            <p class="text-xs text-gray-500 mt-1">Open the menu to add a new product.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Side: Desktop / Tablet Current Order Sidebar -->
+      <aside class="hidden lg:flex w-[360px] xl:w-[390px] bg-white border-l border-gray-200 flex-col shrink-0">
+        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-[15px] font-medium text-gray-900">Current Order</h2>
+            <p id="desktopOrderCount" class="text-xs text-gray-500 mt-0.5">0 items</p>
+          </div>
+          <button id="clearCartBtnDesktop" type="button" class="text-xs text-gray-500 hover:text-red-600 px-2 py-1 rounded-lg hover:bg-red-50 transition-colors hidden">
+            Clear all
+          </button>
+        </div>
+
+        <!-- Cart Items -->
+        <div id="cartItemsDesktop" class="flex-1 overflow-y-auto thin-scroll p-4 space-y-2.5">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- Cart Footer -->
+        <div class="border-t border-gray-200 p-4 space-y-3 bg-white">
+          <div class="space-y-1.5 text-sm">
+            <div class="flex items-center justify-between text-gray-500">
+              <span>Subtotal</span>
+              <span id="subtotalDesktop">₱0</span>
+            </div>
+            <div class="flex items-center justify-between text-gray-900 text-base font-medium pt-1.5 border-t border-gray-100">
+              <span>Total</span>
+              <span id="totalDesktop">₱0</span>
+            </div>
+          </div>
+
+          <div>
+            <label for="customerNameDesktop" class="block text-xs text-gray-500 mb-1">Customer name</label>
+            <input id="customerNameDesktop" type="text" placeholder="Enter customer name"
+              class="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:bg-white focus:border-gray-400 transition-colors" />
+          </div>
+
+          <button id="confirmOrderBtnDesktop" type="button" class="btn-cta w-full py-3 rounded-xl text-sm font-medium flex items-center justify-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            <span>Confirm Order</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Mobile Sticky Bottom Cart Bar (lifted directly above mobile bottom nav bar) -->
+      <div id="mobileCartBar" class="lg:hidden fixed bottom-16 md:bottom-0 inset-x-0 bg-white border-t border-gray-200 px-4 py-2.5 flex items-center justify-between gap-3 z-20 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center relative shrink-0">
+            <i data-lucide="shopping-bag" class="w-5 h-5 text-gray-800"></i>
+            <span id="mobileCartCountBadge" class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-gray-900 text-white text-[10px] font-medium flex items-center justify-center">0</span>
+          </div>
+          <div class="min-w-0">
+            <p class="text-[11px] text-gray-500 leading-tight">Current Order</p>
+            <p id="mobileCartTotal" class="text-[15px] font-medium text-gray-900 leading-tight">₱0</p>
+          </div>
+        </div>
+        <button id="openMobileCartBtn" type="button" class="btn-cta px-5 py-2.5 rounded-xl text-sm font-medium shrink-0 flex items-center gap-1.5">
+          <span>View Order</span>
+          <i data-lucide="chevron-up" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: PREPARING ORDERS ==================== -->
+    <section id="view-preparing" class="view-section hidden flex-1 flex-col min-h-0 overflow-hidden bg-[#F8F9FA]">
+      <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+        <h2 class="text-base font-medium text-gray-900">Preparing Orders</h2>
+        <span id="activeOrdersChip" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">
+          0 active
+        </span>
+      </div>
+
+      <div id="preparingWrap" class="flex-1 min-h-0 overflow-y-auto md:overflow-x-auto md:overflow-y-hidden thin-scroll p-4 sm:p-6 pb-28 md:pb-10">
+        <div id="preparingEmptyState" class="hidden flex-col items-center justify-center h-full min-h-[300px] text-center">
+          <div class="w-14 h-14 rounded-2xl bg-white border border-gray-200 flex items-center justify-center mb-3">
+            <i data-lucide="clock" class="w-6 h-6 text-gray-400"></i>
+          </div>
+          <p class="text-sm text-gray-800 font-medium">No active orders</p>
+          <p class="text-xs text-gray-500 mt-1">Confirmed orders will appear here for preparation.</p>
+        </div>
+
+        <div id="preparingCardsRow" class="flex flex-col md:flex-row gap-4 min-h-min md:h-full md:items-start">
+          <!-- Preparing order cards rendered via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: ANALYTICS ==================== -->
+    <section id="view-analytics" class="view-section hidden flex-1 flex-col min-h-0 overflow-hidden bg-[#F8F9FA]">
+      <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div>
+          <h2 class="text-base font-medium text-gray-900">Sales Analytics</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Real-time sales from confirmed orders</p>
+        </div>
+        <!-- Weekly / Monthly / Yearly Tabs -->
+        <div class="inline-flex items-center bg-gray-100 p-1 rounded-xl gap-1 self-start sm:self-auto" role="tablist">
+          <button type="button" data-range="weekly"
+            class="analytics-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-[#502825] text-white shadow-sm">
+            Weekly
+          </button>
+          <button type="button" data-range="monthly"
+            class="analytics-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all text-gray-600 hover:text-gray-900">
+            Monthly
+          </button>
+          <button type="button" data-range="yearly"
+            class="analytics-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all text-gray-600 hover:text-gray-900">
+            Yearly
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto thin-scroll p-4 sm:p-6 pb-28 md:pb-10 space-y-5">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div class="bg-white border border-gray-200 rounded-2xl p-4">
+            <p class="text-xs text-gray-500">Total Sales</p>
+            <p id="kpiTotalSales" class="text-2xl font-semibold text-gray-900 mt-1">₱0</p>
+          </div>
+          <div class="bg-white border border-gray-200 rounded-2xl p-4">
+            <p class="text-xs text-gray-500">Orders Completed</p>
+            <p id="kpiTotalOrders" class="text-2xl font-semibold text-gray-900 mt-1">0</p>
+          </div>
+          <div class="bg-white border border-gray-200 rounded-2xl p-4">
+            <p class="text-xs text-gray-500">Items Sold</p>
+            <p id="kpiItemsSold" class="text-2xl font-semibold text-gray-900 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Chart Card with Sticky Y-Axis & Horizontal Scroll -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 id="chartTitle" class="text-sm font-medium text-gray-900">Weekly Sales</h3>
+            <span class="text-[11px] text-gray-400">Scroll horizontally to view all</span>
+          </div>
+          <div class="flex items-stretch w-full h-[300px]">
+            <!-- Fixed Left Y-Axis (room for 5 digits + peso sign) -->
+            <div class="w-[82px] sm:w-[90px] shrink-0 h-full">
+              <canvas id="salesYAxisChart"></canvas>
+            </div>
+            <!-- Scrollable Main Chart Area -->
+            <div id="chartScrollWrap" class="flex-1 min-w-0 overflow-x-auto overflow-y-hidden thin-scroll h-full">
+              <div id="chartInnerWrap" class="h-full min-w-full">
+                <canvas id="salesChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: PAYMENT (QR Ph) ==================== -->
+    <section id="view-payment" class="view-section hidden flex-1 flex-col min-h-0 overflow-hidden bg-[#F8F9FA]">
+      <!-- Header & Tabs Toolbar -->
+      <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 flex flex-col gap-3 shrink-0">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-medium text-gray-900">Payment Gateways</h2>
+          </div>
+          <button id="openAddPaymentBtn" type="button" class="btn-cta px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-medium flex items-center gap-1.5 shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Add Payment</span>
+          </button>
+        </div>
+        <!-- Payment 1, Payment 2... Pill Tabs -->
+        <div id="paymentTabsRow" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <!-- Rendered via JS -->
+        </div>
+      </div>
+
+      <!-- QR Ph Standee Display Area -->
+      <div class="flex-1 min-h-0 overflow-y-auto thin-scroll p-4 sm:p-6 pb-28 md:pb-10 flex flex-col items-center">
+        <div id="paymentEmptyState" class="hidden flex-col items-center justify-center h-full min-h-[320px] text-center">
+          <div class="w-14 h-14 rounded-2xl bg-white border border-gray-200 flex items-center justify-center mb-3">
+            <i data-lucide="qr-code" class="w-6 h-6 text-gray-400"></i>
+          </div>
+          <p class="text-sm text-gray-800 font-medium">No payment gateways yet</p>
+          <p class="text-xs text-gray-500 mt-1 max-w-xs">Tap "Add Payment" to upload your QR Ph or e-wallet QR code.</p>
+        </div>
+
+        <div id="paymentCardContainer" class="hidden w-full max-w-[340px] flex-col items-center gap-3">
+          <!-- Exact QR Ph Card Design -->
+          <div class="w-full bg-white rounded-[28px] border border-gray-200 shadow-sm px-5 py-6 flex flex-col items-center text-center">
+            <!-- QR Ph Logo Header -->
+            <div class="flex items-center justify-center gap-2 mb-1">
+              <svg width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M8 22V12C8 9.79 9.79 8 12 8H22" stroke="#1E40AF" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M32 18V28C32 30.21 30.21 32 28 32H18" stroke="#DC2626" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="20" cy="20" r="6" fill="#FACC15"/>
+              </svg>
+              <div class="flex items-baseline leading-none">
+                <span class="text-[28px] font-semibold tracking-tight text-[#DC2626]">QR</span>
+                <span class="text-[28px] font-semibold tracking-tight text-[#1E40AF] ml-1">Ph</span>
+              </div>
+            </div>
+
+            <p class="text-[20px] font-semibold tracking-tight text-gray-900 leading-tight mt-0.5">SCAN NA ALL!</p>
+            <span class="inline-flex items-center px-3.5 py-1 rounded-full bg-[#FDE047] text-gray-900 text-[11px] font-semibold tracking-wide mt-2 mb-4">
+              NO FEES
+            </span>
+
+            <!-- Rounded QR Frame -->
+            <div class="w-full border-2 border-gray-400 rounded-[24px] p-4 flex flex-col items-center bg-white">
+              <p id="qrPhMerchantName" class="text-[15px] font-semibold text-gray-900 mb-3 tracking-wide break-words w-full"></p>
+              <div class="relative w-[200px] h-[200px] flex items-center justify-center bg-white overflow-hidden">
+                <div id="qrPhGeneratedWrap" class="w-full h-full flex items-center justify-center"></div>
+                <img id="qrPhFallbackImg" alt="Payment QR" class="hidden w-full h-full object-contain" />
+                <!-- Center QR Ph Emblem -->
+                <div id="qrPhCenterBadge" class="absolute w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm p-1">
+                  <svg width="28" height="28" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M8 22V12C8 9.79 9.79 8 12 8H22" stroke="#1E40AF" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M32 18V28C32 30.21 30.21 32 28 32H18" stroke="#DC2626" stroke-width="5" stroke-linecap="round"/>
+                    <circle cx="20" cy="20" r="6.5" fill="#FACC15"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-[12px] font-semibold text-gray-900 mt-4 mb-2.5">Basta kaya i-scan, pwede yan!</p>
+
+            <!-- Banks / E-Wallets / And More Badges -->
+            <div class="flex items-center justify-center gap-2 w-full">
+              <div class="flex-1 bg-[#1D4ED8] text-white rounded-xl py-2 px-1.5 flex flex-col items-center justify-center gap-1">
+                <i data-lucide="landmark" class="w-4 h-4"></i>
+                <span class="text-[9px] font-semibold tracking-wider">BANKS</span>
+              </div>
+              <div class="flex-1 bg-[#DC2626] text-white rounded-xl py-2 px-1.5 flex flex-col items-center justify-center gap-1">
+                <i data-lucide="wallet" class="w-4 h-4"></i>
+                <span class="text-[9px] font-semibold tracking-wider">E-WALLETS</span>
+              </div>
+              <div class="flex-1 bg-[#22C55E] text-white rounded-xl py-2 px-1.5 flex flex-col items-center justify-center gap-1">
+                <i data-lucide="scan-line" class="w-4 h-4"></i>
+                <span class="text-[9px] font-semibold tracking-wider">AND MORE</span>
+              </div>
+            </div>
+
+            <p class="text-[10px] text-gray-500 mt-3">Check the back for more details</p>
+          </div>
+
+          <!-- Delete Current Payment Button -->
+          <button id="deleteActivePaymentBtn" type="button"
+            class="px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-red-600 text-xs font-medium hover:bg-gray-50 flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Remove this payment</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MOBILE BOTTOM NAVIGATION BAR -->
+  <nav id="mobileBottomNav" aria-label="Mobile navigation"
+    class="md:hidden fixed bottom-0 inset-x-0 h-16 bg-white border-t border-gray-200 flex items-center justify-around px-2 z-30">
+    <button type="button" data-view="pos"
+      class="nav-tab-mobile flex-1 h-full flex flex-col items-center justify-center gap-1 text-[#502825] transition-colors">
+      <i data-lucide="layout-grid" class="w-5 h-5"></i>
+      <span class="text-[11px] font-medium">Menu</span>
+    </button>
+    <button type="button" data-view="preparing"
+      class="nav-tab-mobile flex-1 h-full flex flex-col items-center justify-center gap-1 text-gray-500 transition-colors relative">
+      <div class="relative">
+        <i data-lucide="clock" class="w-5 h-5"></i>
+        <span id="preparingBadgeMobile" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-medium bg-[#502825] text-white items-center justify-center">0</span>
+      </div>
+      <span class="text-[11px] font-medium">Orders</span>
+    </button>
+    <button type="button" data-view="analytics"
+      class="nav-tab-mobile flex-1 h-full flex flex-col items-center justify-center gap-1 text-gray-500 transition-colors">
+      <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+      <span class="text-[11px] font-medium">Stats</span>
+    </button>
+    <button type="button" data-view="payment"
+      class="nav-tab-mobile flex-1 h-full flex flex-col items-center justify-center gap-1 text-gray-500 transition-colors">
+      <i data-lucide="qr-code" class="w-5 h-5"></i>
+      <span class="text-[11px] font-medium">Payment</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MOBILE CART SLIDE-UP DRAWER ==================== -->
+  <div id="mobileCartDrawer" class="lg:hidden fixed inset-0 z-40 hidden">
+    <div id="mobileCartBackdrop" class="modal-backdrop absolute inset-0 bg-black/40 opacity-0"></div>
+    <div id="mobileCartPanel" class="modal-panel absolute bottom-0 inset-x-0 bg-white rounded-t-3xl max-h-[85dvh] flex flex-col translate-y-full shadow-2xl">
+      <div class="flex items-center justify-center pt-2.5 pb-1">
+        <div class="w-10 h-1 rounded-full bg-gray-300"></div>
+      </div>
+      <div class="px-5 py-3 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-[15px] font-medium text-gray-900">Current Order</h2>
+          <p id="mobileDrawerCount" class="text-xs text-gray-500">0 items</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="clearCartBtnMobile" type="button" class="text-xs text-gray-500 hover:text-red-600 px-2 py-1 rounded-lg hover:bg-red-50 hidden">Clear</button>
+          <button id="closeMobileCartBtn" type="button" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="cartItemsMobile" class="flex-1 overflow-y-auto thin-scroll p-4 space-y-2.5">
+        <!-- Rendered via JS -->
+      </div>
+
+      <div class="border-t border-gray-200 p-4 space-y-3 bg-white">
+        <div class="flex items-center justify-between text-base font-medium text-gray-900">
+          <span>Total</span>
+          <span id="totalMobile">₱0</span>
+        </div>
+        <div>
+          <label for="customerNameMobile" class="block text-xs text-gray-500 mb-1">Customer name</label>
+          <input id="customerNameMobile" type="text" placeholder="Enter customer name"
+            class="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:bg-white focus:border-gray-400" />
+        </div>
+        <button id="confirmOrderBtnMobile" type="button" class="btn-cta w-full py-3 rounded-xl text-sm font-medium flex items-center justify-center gap-2">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+          <span>Confirm Order</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 1: ITEM SELECTION ==================== -->
+  <div id="itemModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop absolute inset-0 bg-black/45 opacity-0" data-close-modal="itemModal"></div>
+    <div class="modal-panel relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl max-h-[90dvh] flex flex-col overflow-hidden translate-y-6 sm:translate-y-0 sm:scale-95 opacity-0 shadow-2xl">
+      <!-- Header -->
+      <div class="p-4 border-b border-gray-200 flex items-center gap-3">
+        <div id="itemModalImgWrap" class="w-12 h-12 rounded-xl overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center"></div>
+        <div class="min-w-0 flex-1">
+          <h3 id="itemModalTitle" class="text-[15px] font-medium text-gray-900 truncate"></h3>
+          <p id="itemModalCategory" class="text-xs text-gray-500"></p>
+        </div>
+        <button type="button" data-close-modal="itemModal" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-4 sm:p-5 overflow-y-auto thin-scroll space-y-5">
+        <!-- Size Selection -->
+        <div>
+          <p class="text-xs text-gray-500 mb-2.5">Select size</p>
+          <div id="itemModalSizes" class="grid gap-2.5">
+            <!-- Size cards rendered via JS with scaled icons & prices -->
+          </div>
+        </div>
+
+        <!-- Single-select Flavor (for Fries / Siomai / custom flavored items) -->
+        <div id="itemModalFlavorSection" class="hidden">
+          <p class="text-xs text-gray-500 mb-2.5">Select flavor (choose 1)</p>
+          <div id="itemModalFlavors" class="grid grid-cols-3 gap-2">
+            <!-- Flavor radio buttons rendered via JS -->
+          </div>
+        </div>
+
+        <!-- Fruitea Milk Add-on -->
+        <div id="itemModalMilkSection" class="hidden">
+          <label class="flex items-center justify-between p-3 rounded-xl border border-gray-200 bg-gray-50 cursor-pointer hover:bg-gray-100/70 transition-colors">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center">
+                <i data-lucide="droplets" class="w-4 h-4 text-gray-600"></i>
+              </div>
+              <div>
+                <p class="text-sm text-gray-900">Add Milk</p>
+                <p class="text-[11px] text-gray-500">Creamy milk add-on for fruitea</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="text-sm text-gray-700">+₱10</span>
+              <input id="itemModalMilkCheck" type="checkbox" class="w-4 h-4 rounded border-gray-300 text-gray-900 focus:ring-0 accent-[#502825]" />
+            </div>
+          </label>
+        </div>
+
+        <!-- Quantity Selector -->
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-sm text-gray-700">Quantity</span>
+          <div class="flex items-center gap-3 bg-gray-100 rounded-xl p-1">
+            <button id="itemQtyMinus" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-gray-700 tap-scale">
+              <i data-lucide="minus" class="w-4 h-4"></i>
+            </button>
+            <span id="itemQtyValue" class="w-6 text-center text-sm font-medium text-gray-900">1</span>
+            <button id="itemQtyPlus" type="button" class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-gray-700 tap-scale">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Item Actions: Mark as unavailable toggle & Edit Item Details -->
+        <div class="pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button id="itemModalAvailToggle" type="button" role="switch" aria-checked="false" data-checked="false" class="toggle-switch shrink-0">
+              <span class="toggle-thumb"></span>
+            </button>
+            <span class="text-xs text-gray-700 truncate">Mark as unavailable</span>
+          </div>
+          <button id="itemModalEditBtn" type="button"
+            class="px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 shrink-0 tap-scale">
+            <i data-lucide="pencil" class="w-3.5 h-3.5 text-gray-500"></i>
+            <span>Edit Item Details</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="p-4 border-t border-gray-200 bg-white">
+        <button id="addToOrderModalBtn" type="button" class="btn-cta w-full py-3 rounded-xl text-sm font-medium flex items-center justify-center gap-2">
+          <span>Add to Order</span>
+          <span id="addToOrderPrice" class="opacity-90">• ₱0</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: STANDALONE ADD MILK ADD-ON ==================== -->
+  <div id="milkAddonModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop absolute inset-0 bg-black/45 opacity-0" data-close-modal="milkAddonModal"></div>
+    <div class="modal-panel relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl max-h-[85dvh] flex flex-col overflow-hidden translate-y-6 sm:translate-y-0 sm:scale-95 opacity-0 shadow-2xl">
+      <div class="p-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-[15px] font-medium text-gray-900">Add Milk Add-on</h3>
+          <p class="text-xs text-gray-500 mt-0.5">Choose a Fruitea in the current order</p>
+        </div>
+        <button type="button" data-close-modal="milkAddonModal" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="milkAddonList" class="p-4 overflow-y-auto thin-scroll space-y-2.5">
+        <!-- Eligible fruiteas rendered via JS -->
+      </div>
+      <div class="p-4 border-t border-gray-200 bg-white">
+        <button id="applyMilkAddonBtn" type="button" class="btn-cta w-full py-3 rounded-xl text-sm font-medium">
+          Add Milk (+₱10 each)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: ADD / EDIT ITEM ==================== -->
+  <div id="addItemModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop absolute inset-0 bg-black/45 opacity-0" data-close-modal="addItemModal"></div>
+    <div class="modal-panel relative bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl max-h-[92dvh] flex flex-col overflow-hidden translate-y-6 sm:translate-y-0 sm:scale-95 opacity-0 shadow-2xl">
+      <div class="p-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <h3 id="itemFormModalTitle" class="text-[15px] font-medium text-gray-900">Add New Menu Item</h3>
+          <p id="itemFormModalSubtitle" class="text-xs text-gray-500 mt-0.5">Create a new product for CoffeeTeaRia</p>
+        </div>
+        <button type="button" data-close-modal="addItemModal" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="addItemForm" class="flex-1 overflow-y-auto thin-scroll p-4 sm:p-5 space-y-4">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Item name</label>
+          <input id="newItemName" type="text" required placeholder="e.g., Spanish Latte"
+            class="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm focus:outline-none focus:bg-white focus:border-gray-400" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Custom shadcn/ui-style Category Dropdown -->
+          <div class="relative">
+            <label class="block text-xs text-gray-500 mb-1">Category</label>
+            <button id="categoryDropdownTrigger" type="button" aria-haspopup="listbox" aria-expanded="false"
+              class="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 flex items-center justify-between hover:border-gray-300 focus:outline-none focus:border-gray-400 transition-colors">
+              <span id="categoryDropdownLabel" class="truncate">Milk Tea</span>
+              <i data-lucide="chevrons-up-down" class="w-4 h-4 text-gray-400 shrink-0 ml-2"></i>
+            </button>
+            <input id="newItemCategory" type="hidden" value="Milk Tea" />
+
+            <!-- Dropdown Popover -->
+            <div id="categoryDropdownPopover" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-gray-200 rounded-xl shadow-lg z-50 overflow-hidden">
+              <div id="categoryDropdownList" role="listbox" class="max-h-48 overflow-y-auto thin-scroll p-1">
+                <!-- Options injected via JS -->
+              </div>
+              <div class="border-t border-gray-100 p-1.5 bg-gray-50/70">
+                <button id="showAddCategoryBtn" type="button"
+                  class="w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-200/70 transition-colors">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Add category</span>
+                </button>
+                <div id="addCategoryInlineWrap" class="hidden flex items-center gap-1.5 mt-1">
+                  <input id="newCategoryInput" type="text" placeholder="New category name"
+                    class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs focus:outline-none focus:border-gray-400" />
+                  <button id="saveNewCategoryBtn" type="button"
+                    class="px-2.5 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-medium hover:bg-gray-800 shrink-0">Add</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1">Flavors (optional, comma-separated)</label>
+            <input id="newItemFlavors" type="text" placeholder="e.g., Cheese, BBQ, Sour Cream"
+              class="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm focus:outline-none focus:bg-white focus:border-gray-400" />
+          </div>
+        </div>
+
+        <!-- Image Upload or URL -->
+        <div class="space-y-2">
+          <label class="block text-xs text-gray-500">Product image (upload or URL)</label>
+          <div class="flex items-center gap-3">
+            <label class="px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs text-gray-700 hover:bg-gray-50 cursor-pointer flex items-center gap-1.5 shrink-0">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>Upload file</span>
+              <input id="newItemImageFile" type="file" accept="image/*" class="hidden" />
+            </label>
+            <input id="newItemImageUrl" type="url" placeholder="Or paste image URL"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs focus:outline-none focus:bg-white focus:border-gray-400" />
+          </div>
+          <p id="newItemFileName" class="text-[11px] text-gray-500 hidden"></p>
+        </div>
+
+        <!-- Dynamic Sizes & Prices -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs text-gray-500">Sizes & prices (₱)</label>
+            <button id="addSizeRowBtn" type="button" class="text-xs text-gray-700 hover:text-gray-900 flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add size
+            </button>
+          </div>
+          <div id="sizeRowsContainer" class="space-y-2">
+            <!-- Size rows injected via JS -->
+          </div>
+        </div>
+      </form>
+
+      <div class="p-4 border-t border-gray-200 bg-white flex items-center gap-2.5">
+        <button id="deleteFromEditBtn" type="button"
+          class="hidden px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-red-600 text-sm font-medium hover:bg-gray-50 items-center justify-center gap-1.5 shrink-0">
+          <i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i>
+          <span>Delete item</span>
+        </button>
+        <button type="button" data-close-modal="addItemModal" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+        <button id="saveNewItemBtn" type="submit" form="addItemForm" class="btn-cta flex-1 py-2.5 rounded-xl text-sm font-medium">Save Item</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: DELETE CONFIRMATION ==================== -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="modal-backdrop absolute inset-0 bg-black/45 opacity-0" data-close-modal="deleteModal"></div>
+    <div class="modal-panel relative bg-white w-full max-w-sm rounded-2xl p-5 translate-y-4 sm:scale-95 opacity-0 shadow-2xl">
+      <div class="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center mb-3">
+        <i data-lucide="trash-2" class="w-5 h-5 text-red-600"></i>
+      </div>
+      <h3 class="text-[15px] font-medium text-gray-900">Delete menu item?</h3>
+      <p id="deleteModalText" class="text-xs text-gray-500 mt-1.5 leading-relaxed">
+        This item will be removed from the POS menu. Past orders and analytics will not be affected.
+      </p>
+      <div class="flex items-center gap-2.5 mt-5">
+        <button type="button" data-close-modal="deleteModal" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+        <button id="confirmDeleteBtn" type="button" class="btn-cta flex-1 py-2.5 rounded-xl text-sm font-medium">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: ADD PAYMENT GATEWAY ==================== -->
+  <div id="addPaymentModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop absolute inset-0 bg-black/45 opacity-0" data-close-modal="addPaymentModal"></div>
+    <div class="modal-panel relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl max-h-[90dvh] flex flex-col overflow-hidden translate-y-6 sm:translate-y-0 sm:scale-95 opacity-0 shadow-2xl">
+      <div class="p-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-[15px] font-medium text-gray-900">Add Payment Gateway</h3>
+          <p class="text-xs text-gray-500 mt-0.5">Name will be masked like GCash for privacy</p>
+        </div>
+        <button type="button" data-close-modal="addPaymentModal" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="addPaymentForm" class="p-4 sm:p-5 space-y-4 overflow-y-auto thin-scroll">
+        <div>
+          <label for="paymentMerchantName" class="block text-xs text-gray-500 mb-1">Account / Merchant Name</label>
+          <input id="paymentMerchantName" type="text" required placeholder="e.g., Juan Dela Cruz"
+            class="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm focus:outline-none focus:bg-white focus:border-gray-400" />
+          <p id="maskedPreviewText" class="text-[11px] text-gray-500 mt-1">Preview: —</p>
+        </div>
+
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Upload QR Code Image</label>
+          <label class="w-full flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 hover:bg-gray-100/70 cursor-pointer transition-colors text-center">
+            <i data-lucide="upload" class="w-5 h-5 text-gray-500"></i>
+            <span id="paymentQrFileName" class="text-xs text-gray-600">Tap to select QR image (exact copy)</span>
+            <input id="paymentQrFileInput" type="file" accept="image/*" required class="hidden" />
+          </label>
+          <p id="qrDecodeStatus" class="text-[11px] text-gray-500 mt-1.5 hidden"></p>
+        </div>
+      </form>
+
+      <div class="p-4 border-t border-gray-200 bg-white flex items-center gap-2.5">
+        <button type="button" data-close-modal="addPaymentModal" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+        <button type="submit" form="addPaymentForm" class="btn-cta flex-1 py-2.5 rounded-xl text-sm font-medium">Save Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: DELETE PAYMENT CONFIRMATION ==================== -->
+  <div id="deletePaymentModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="modal-backdrop absolute inset-0 bg-black/45 opacity-0" data-close-modal="deletePaymentModal"></div>
+    <div class="modal-panel relative bg-white w-full max-w-sm rounded-2xl p-5 translate-y-4 sm:scale-95 opacity-0 shadow-2xl">
+      <div class="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center mb-3">
+        <i data-lucide="trash-2" class="w-5 h-5 text-red-600"></i>
+      </div>
+      <h3 class="text-[15px] font-medium text-gray-900">Remove payment gateway?</h3>
+      <p id="deletePaymentModalText" class="text-xs text-gray-500 mt-1.5 leading-relaxed">
+        This payment QR will be removed from your Payment tab.
+      </p>
+      <div class="flex items-center gap-2.5 mt-5">
+        <button type="button" data-close-modal="deletePaymentModal" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+        <button id="confirmDeletePaymentBtn" type="button" class="btn-cta flex-1 py-2.5 rounded-xl text-sm font-medium">Remove</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-32 md:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="bg-gray-900 text-white text-xs sm:text-[13px] px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+      <i id="toastIcon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+      <span id="toastMessage">Done</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE & PERSISTENCE
+    // =========================================================================
+    const KEYS = {
+      logo: 'coffeetearia_logo',
+      soundMuted: 'coffeetearia_sound_muted',
+      soundVolume: 'coffeetearia_sound_volume',
+      menu: 'coffeetearia_menu',
+      categories: 'coffeetearia_categories',
+      orders: 'coffeetearia_orders',
+      orderCounter: 'coffeetearia_order_counter',
+      payments: 'coffeetearia_payments',
+    };
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch {}
+    }
+
+    const DEFAULT_CATEGORIES = ['Milk Tea', 'Fruiteas', 'Frappe', 'Snacks'];
+    const DEFAULT_MENU = [
+      { id: 'mt-1', name: 'Chocolate', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-2', name: 'Dark Chocolate', category: 'Milk Tea', sizes: [{ label: '12oz', price: 39 }, { label: '16oz', price: 49 }, { label: '22oz', price: 59 }], available: true },
+      { id: 'mt-3', name: 'Cookies N Cream', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-4', name: 'Wintermelon', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-5', name: 'Okinawa', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-6', name: 'Hazelnut', category: 'Milk Tea', sizes: [{ label: '12oz', price: 39 }, { label: '16oz', price: 49 }, { label: '22oz', price: 59 }], available: true },
+      { id: 'mt-7', name: 'Caramel Sugar', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-8', name: 'Red Velvet', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-9', name: 'Matcha', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'mt-10', name: 'Taro', category: 'Milk Tea', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'ft-1', name: 'Strawberry', category: 'Fruiteas', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'ft-2', name: 'Blueberry', category: 'Fruiteas', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'ft-3', name: 'Lychee', category: 'Fruiteas', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'ft-4', name: 'Kiwi', category: 'Fruiteas', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'ft-5', name: 'Green Apple', category: 'Fruiteas', sizes: [{ label: '12oz', price: 29 }, { label: '16oz', price: 39 }, { label: '22oz', price: 49 }], available: true },
+      { id: 'fr-1', name: 'Chocolate', category: 'Frappe', sizes: [{ label: '16oz', price: 59 }, { label: '22oz', price: 69 }], available: true },
+      { id: 'fr-2', name: 'Cheesy Taro', category: 'Frappe', sizes: [{ label: '16oz', price: 59 }, { label: '22oz', price: 69 }], available: true },
+      { id: 'fr-3', name: 'Cookies N Cream', category: 'Frappe', sizes: [{ label: '16oz', price: 59 }, { label: '22oz', price: 69 }], available: true },
+      { id: 'fr-4', name: 'Avocado', category: 'Frappe', sizes: [{ label: '16oz', price: 79 }, { label: '22oz', price: 89 }], available: true },
+      { id: 'fr-5', name: 'Mango', category: 'Frappe', sizes: [{ label: '16oz', price: 79 }, { label: '22oz', price: 89 }], available: true },
+      { id: 'sn-1', name: 'Fries', category: 'Snacks', sizes: [{ label: 'Regular', price: 30 }], flavors: ['Cheese', 'BBQ', 'Sour Cream'], available: true },
+      { id: 'sn-2', name: 'Fries w/ Drinks', category: 'Snacks', sizes: [{ label: 'Regular', price: 35 }], flavors: ['Cheese', 'BBQ', 'Sour Cream'], available: true },
+      { id: 'sn-3', name: 'Hotdog Bun', category: 'Snacks', sizes: [{ label: 'Regular', price: 30 }], available: true },
+      { id: 'sn-4', name: 'Hotdog Bun w/ Cheese', category: 'Snacks', sizes: [{ label: 'Regular', price: 40 }], available: true },
+      { id: 'sn-5', name: 'Hotdog on Stick', category: 'Snacks', sizes: [{ label: 'Regular', price: 20 }], available: true },
+      { id: 'sn-6', name: 'Burger w/ Cheese', category: 'Snacks', sizes: [{ label: 'Regular', price: 40 }], available: true },
+      { id: 'sn-7', name: 'Siomai (4pcs)', category: 'Snacks', sizes: [{ label: 'Regular', price: 30 }], flavors: ['Beef', 'Chicken', 'Pork'], available: true },
+      { id: 'sn-8', name: 'Japanese Siomai (4pcs)', category: 'Snacks', sizes: [{ label: 'Regular', price: 30 }], available: true },
+      { id: 'sn-9', name: 'Fishball', category: 'Snacks', sizes: [{ label: 'Regular', price: 20 }], available: true },
+      { id: 'sn-10', name: 'Squidball', category: 'Snacks', sizes: [{ label: 'Regular', price: 20 }], available: true },
+      { id: 'sn-11', name: 'Kikiam', category: 'Snacks', sizes: [{ label: 'Regular', price: 20 }], available: true },
+      { id: 'sn-12', name: 'Mini Hotdogs', category: 'Snacks', sizes: [{ label: 'Regular', price: 20 }], available: true },
+      { id: 'sn-13', name: 'Beef Nachos', category: 'Snacks', sizes: [{ label: 'Regular', price: 90 }], available: true },
+    ];
+
+    let categories = loadJSON(KEYS.categories, DEFAULT_CATEGORIES);
+    let menu = loadJSON(KEYS.menu, DEFAULT_MENU);
+    let orders = loadJSON(KEYS.orders, []);
+    let orderCounter = parseInt(localStorage.getItem(KEYS.orderCounter) || '0', 10);
+    let paymentGateways = loadJSON(KEYS.payments, []);
+    let activeCategory = 'All';
+    let cart = [];
+    let analyticsRange = 'weekly';
+    let chartInstance = null;
+    let yAxisChartInstance = null;
+    let activePaymentIndex = 0;
+    let pendingQrData = { payload: '', imageDataUrl: '' };
+    let isMuted = localStorage.getItem(KEYS.soundMuted) === 'true';
+    let soundVolume = parseInt(localStorage.getItem(KEYS.soundVolume) || '100', 10);
+    let currentView = 'pos';
+    let activeModalItem = null;
+    let selectedSizeIndex = 0;
+    let selectedFlavor = '';
+    let modalQty = 1;
+    let editingItemId = null;
+    let pendingDeleteItemId = null;
+    let uploadedNewItemImage = '';
+    let expandedOrderIds = new Set();
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function refreshIcons() {
+      if (window.lucide && typeof lucide.createIcons === 'function') lucide.createIcons();
+    }
+
+    function formatPeso(n) {
+      return '₱' + Number(n || 0).toLocaleString('en-PH');
+    }
+
+    function getTodayDateStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const text = document.getElementById('toastMessage');
+      if (!toast || !icon || !text) return;
+      text.textContent = msg;
+      if (type === 'error') {
+        icon.setAttribute('data-lucide', 'alert-circle');
+        icon.className = 'w-4 h-4 text-red-400 shrink-0';
+      } else {
+        icon.setAttribute('data-lucide', 'check-circle-2');
+        icon.className = 'w-4 h-4 text-emerald-400 shrink-0';
+      }
+      refreshIcons();
+      toast.classList.remove('hidden');
+      toast.classList.add('toast-animate');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('toast-animate');
+      }, 2400);
+    }
+
+    // Web Audio API Sound Effects
+    let audioCtx = null;
+    function playSound(type) {
+      if (isMuted || soundVolume <= 0) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const vol = (soundVolume / 100) * 0.25;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+        if (type === 'confirm') {
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now);
+          osc.stop(now + 0.22);
+        } else if (type === 'delete') {
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        } else {
+          osc.frequency.setValueAtTime(440, now);
+          gain.gain.setValueAtTime(vol * 0.6, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+      } catch {}
+    }
+
+    // =========================================================================
+    // LOGO & SOUND UI
+    // =========================================================================
+    function applySavedLogo() {
+      const saved = localStorage.getItem(KEYS.logo);
+      const img = document.getElementById('brandLogoImg');
+      const fallback = document.getElementById('brandLogoFallback');
+      if (!img || !fallback) return;
+      if (saved) {
+        img.src = saved;
+        img.classList.remove('hidden');
+        fallback.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        fallback.classList.remove('hidden');
+      }
+    }
+
+    function updateMuteUI() {
+      const sw = document.getElementById('soundToggleSwitch');
+      const lbl = document.getElementById('soundMenuLabel');
+      const ico = document.getElementById('soundMenuIcon');
+      const slider = document.getElementById('soundVolumeSlider');
+      const volVal = document.getElementById('soundVolumeValue');
+      if (sw) {
+        sw.setAttribute('data-checked', String(!isMuted));
+        sw.setAttribute('aria-checked', String(!isMuted));
+      }
+      if (lbl) lbl.textContent = isMuted ? 'Off' : 'On';
+      if (ico) ico.setAttribute('data-lucide', isMuted ? 'volume-x' : 'volume-2');
+      if (slider) slider.value = String(soundVolume);
+      if (volVal) volVal.textContent = `${soundVolume}%`;
+      refreshIcons();
+    }
+
+    // =========================================================================
+    // MODAL HELPERS
+    // =========================================================================
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      requestAnimationFrame(() => {
+        const bd = modal.querySelector('.modal-backdrop');
+        const panel = modal.querySelector('.modal-panel');
+        if (bd) bd.classList.remove('opacity-0');
+        if (panel) panel.classList.remove('translate-y-6', 'sm:scale-95', 'opacity-0', 'translate-y-4');
+      });
+      refreshIcons();
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      const bd = modal.querySelector('.modal-backdrop');
+      const panel = modal.querySelector('.modal-panel');
+      if (bd) bd.classList.add('opacity-0');
+      if (panel) panel.classList.add('translate-y-6', 'sm:scale-95', 'opacity-0');
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }, 200);
+    }
+
+    // =========================================================================
+    // NAVIGATION
+    // =========================================================================
+    function switchView(view) {
+      currentView = view;
+      document.querySelectorAll('.view-section').forEach((sec) => {
+        const isTarget = sec.id === `view-${view}`;
+        sec.classList.toggle('hidden', !isTarget);
+        sec.classList.toggle('flex', isTarget);
+      });
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const active = btn.getAttribute('data-view') === view;
+        btn.classList.toggle('bg-white', active);
+        btn.classList.toggle('text-gray-900', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('text-gray-600', !active);
+      });
+      document.querySelectorAll('.nav-tab-mobile').forEach((btn) => {
+        const active = btn.getAttribute('data-view') === view;
+        btn.classList.toggle('text-[#502825]', active);
+        btn.classList.toggle('text-gray-500', !active);
+      });
+      if (view === 'preparing') renderPreparingOrders();
+      if (view === 'analytics') renderAnalytics();
+      if (view === 'payment') renderPayments();
+      refreshIcons();
+    }
+
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playSound('tap');
+        switchView(btn.getAttribute('data-view'));
+      });
+    });
+
+    // =========================================================================
+    // MENU, CART & PREPARING BADGE
+    // =========================================================================
+    function renderCategories() {
+      const container = document.getElementById('categoryPills');
+      if (!container) return;
+      const list = ['All', ...categories, 'Unavailable'];
+      container.innerHTML = list.map((cat) => {
+        const active = cat === activeCategory;
+        const cls = active
+          ? 'bg-[#502825] text-white border-[#502825]'
+          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50';
+        return `<button type="button" data-cat="${cat}" class="cat-pill shrink-0 px-4 py-2 rounded-full border text-[13px] sm:text-sm font-medium transition-colors tap-scale ${cls}">${cat}</button>`;
+      }).join('');
+      container.querySelectorAll('.cat-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          playSound('tap');
+          activeCategory = btn.getAttribute('data-cat');
+          renderCategories();
+          renderProducts();
+        });
+      });
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById('productGrid');
+      const empty = document.getElementById('emptyMenuState');
+      if (!grid || !empty) return;
+      const filtered = menu.filter((item) => {
+        if (activeCategory === 'All') return true;
+        if (activeCategory === 'Unavailable') return !item.available;
+        return item.category === activeCategory;
+      });
+      if (!filtered.length) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.classList.add('flex');
+        return;
+      }
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+      grid.innerHTML = filtered.map((item) => {
+        const unavailCls = !item.available ? 'opacity-60' : '';
+        const imgHtml = item.image
+          ? `<img src="${item.image}" alt="${item.name}" class="w-full h-full object-cover" />`
+          : `<i data-lucide="coffee" class="w-7 h-7 text-gray-400"></i>`;
+        return `
+          <button type="button" data-item-id="${item.id}" class="product-card text-left bg-white border border-gray-200 rounded-2xl p-3 flex flex-col gap-2.5 hover:border-gray-300 transition-all tap-scale ${unavailCls}">
+            <div class="w-full aspect-square rounded-xl bg-gray-100 overflow-hidden flex items-center justify-center relative">
+              ${imgHtml}
+              ${!item.available ? '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-gray-900/80 text-white text-[10px] font-medium">Unavailable</span>' : ''}
+            </div>
+            <div class="min-w-0">
+              <p class="text-[13px] sm:text-sm font-medium text-gray-900 truncate">${item.name}</p>
+              <p class="text-[11px] text-gray-500 truncate">${item.category}</p>
+            </div>
+          </button>`;
+      }).join('');
+      grid.querySelectorAll('.product-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          playSound('tap');
+          openItemSelectionModal(card.getAttribute('data-item-id'));
+        });
+      });
+      refreshIcons();
+    }
+
+    function openItemSelectionModal(itemId) {
+      const item = menu.find((m) => m.id === itemId);
+      if (!item) return;
+      activeModalItem = item;
+      selectedSizeIndex = 0;
+      selectedFlavor = item.flavors && item.flavors.length ? item.flavors[0] : '';
+      modalQty = 1;
+      document.getElementById('itemModalTitle').textContent = item.name;
+      document.getElementById('itemModalCategory').textContent = item.category;
+      document.getElementById('itemQtyValue').textContent = '1';
+      document.getElementById('itemModalMilkCheck').checked = false;
+      const availSw = document.getElementById('itemModalAvailToggle');
+      availSw.setAttribute('data-checked', String(!item.available));
+      availSw.setAttribute('aria-checked', String(!item.available));
+      const imgWrap = document.getElementById('itemModalImgWrap');
+      imgWrap.innerHTML = item.image
+        ? `<img src="${item.image}" alt="${item.name}" class="w-full h-full object-cover" />`
+        : `<i data-lucide="coffee" class="w-5 h-5 text-gray-500"></i>`;
+
+      const sizesWrap = document.getElementById('itemModalSizes');
+      sizesWrap.className = `grid gap-2.5 grid-cols-${Math.min(item.sizes.length, 3)}`;
+      const isDrink = item.category !== 'Snacks';
+      const sizeIconName = isDrink ? 'cup-soda' : 'utensils';
+      const sizeIconClasses = ['w-4 h-4', 'w-5 h-5', 'w-6 h-6'];
+      sizesWrap.innerHTML = item.sizes.map((s, idx) => {
+        const iconCls = sizeIconClasses[Math.min(idx, sizeIconClasses.length - 1)];
+        return `
+        <button type="button" data-size-idx="${idx}" class="size-opt p-3 rounded-xl border text-center transition-colors flex flex-col items-center justify-center gap-1 ${idx === 0 ? 'border-[#502825] bg-[#502825]/5 text-[#502825]' : 'border-gray-200 bg-white text-gray-700'}">
+          <i data-lucide="${sizeIconName}" class="${iconCls} opacity-80"></i>
+          <p class="text-xs font-medium">${s.label}</p>
+          <p class="text-[11px] opacity-80">${formatPeso(s.price)}</p>
+        </button>`;
+      }).join('');
+      sizesWrap.querySelectorAll('.size-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          playSound('tap');
+          selectedSizeIndex = parseInt(btn.getAttribute('data-size-idx'), 10);
+          sizesWrap.querySelectorAll('.size-opt').forEach((b, i) => {
+            const act = i === selectedSizeIndex;
+            b.className = `size-opt p-3 rounded-xl border text-center transition-colors flex flex-col items-center justify-center gap-1 ${act ? 'border-[#502825] bg-[#502825]/5 text-[#502825]' : 'border-gray-200 bg-white text-gray-700'}`;
+          });
+          updateModalPrice();
+        });
+      });
+
+      const flavorSec = document.getElementById('itemModalFlavorSection');
+      if (item.flavors && item.flavors.length) {
+        flavorSec.classList.remove('hidden');
+        const flWrap = document.getElementById('itemModalFlavors');
+        flWrap.innerHTML = item.flavors.map((fl, i) => `
+          <button type="button" data-flavor="${fl}" class="flavor-opt px-2.5 py-2 rounded-xl border text-xs transition-colors ${i === 0 ? 'border-[#502825] bg-[#502825]/5 text-[#502825] font-medium' : 'border-gray-200 bg-white text-gray-700'}">${fl}</button>`).join('');
+        flWrap.querySelectorAll('.flavor-opt').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            playSound('tap');
+            selectedFlavor = btn.getAttribute('data-flavor');
+            flWrap.querySelectorAll('.flavor-opt').forEach((b) => {
+              const act = b.getAttribute('data-flavor') === selectedFlavor;
+              b.className = `flavor-opt px-2.5 py-2 rounded-xl border text-xs transition-colors ${act ? 'border-[#502825] bg-[#502825]/5 text-[#502825] font-medium' : 'border-gray-200 bg-white text-gray-700'}`;
+            });
+          });
+        });
+      } else {
+        flavorSec.classList.add('hidden');
+      }
+
+      document.getElementById('itemModalMilkSection').classList.toggle('hidden', item.category !== 'Fruiteas');
+      updateModalPrice();
+      openModal('itemModal');
+    }
+
+    function updateModalPrice() {
+      if (!activeModalItem) return;
+      const base = activeModalItem.sizes[selectedSizeIndex]?.price || 0;
+      const milk = document.getElementById('itemModalMilkCheck').checked ? 10 : 0;
+      document.getElementById('addToOrderPrice').textContent = `• ${formatPeso((base + milk) * modalQty)}`;
+    }
+
+    function renderCart() {
+      const total = cart.reduce((s, c) => s + (c.unitPrice + (c.addMilk ? 10 : 0)) * c.qty, 0);
+      const count = cart.reduce((s, c) => s + c.qty, 0);
+      document.getElementById('desktopOrderCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
+      document.getElementById('mobileDrawerCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
+      document.getElementById('mobileCartCountBadge').textContent = String(count);
+      document.getElementById('subtotalDesktop').textContent = formatPeso(total);
+      document.getElementById('totalDesktop').textContent = formatPeso(total);
+      document.getElementById('totalMobile').textContent = formatPeso(total);
+      document.getElementById('mobileCartTotal').textContent = formatPeso(total);
+
+      document.getElementById('clearCartBtnDesktop')?.classList.toggle('hidden', cart.length === 0);
+      document.getElementById('clearCartBtnMobile')?.classList.toggle('hidden', cart.length === 0);
+
+      const html = cart.length ? cart.map((c, idx) => {
+        const menuItem = menu.find((m) => m.id === c.itemId);
+        const sub = [c.flavor, c.addMilk ? '+ Milk' : ''].filter(Boolean).join(' • ');
+        const line = (c.unitPrice + (c.addMilk ? 10 : 0)) * c.qty;
+        const sizeSelector = menuItem && menuItem.sizes && menuItem.sizes.length > 1
+          ? `<select data-size-cart-idx="${idx}" class="cart-size-select text-[11px] text-gray-700 bg-white border border-gray-200 rounded-lg px-1.5 py-0.5 focus:outline-none focus:border-gray-400">
+              ${menuItem.sizes.map((s) => `<option value="${s.label}" ${s.label === c.size ? 'selected' : ''}>${s.label} (${formatPeso(s.price)})</option>`).join('')}
+            </select>`
+          : `<span class="text-[11px] text-gray-500">${c.size}</span>`;
+
+        return `
+          <div class="p-3 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-gray-900 truncate">${c.name}</p>
+                <div class="flex items-center flex-wrap gap-1.5 mt-1">
+                  ${sizeSelector}
+                  ${sub ? `<span class="text-[11px] text-gray-500">• ${sub}</span>` : ''}
+                </div>
+              </div>
+              <button type="button" data-rm-idx="${idx}" class="rm-cart-btn w-7 h-7 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 flex items-center justify-center shrink-0">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 bg-white border border-gray-200 rounded-lg p-0.5">
+                <button type="button" data-qty-idx="${idx}" data-delta="-1" class="cart-qty-btn w-6 h-6 rounded-md hover:bg-gray-100 flex items-center justify-center text-gray-600">
+                  <i data-lucide="minus" class="w-3 h-3"></i>
+                </button>
+                <span class="text-xs font-medium text-gray-900 w-5 text-center">${c.qty}</span>
+                <button type="button" data-qty-idx="${idx}" data-delta="1" class="cart-qty-btn w-6 h-6 rounded-md hover:bg-gray-100 flex items-center justify-center text-gray-600">
+                  <i data-lucide="plus" class="w-3 h-3"></i>
+                </button>
+              </div>
+              <span class="text-sm font-medium text-gray-900">${formatPeso(line)}</span>
+            </div>
+          </div>`;
+      }).join('') : `<p class="text-xs text-gray-400 text-center py-8">No items added yet.</p>`;
+
+      ['cartItemsDesktop', 'cartItemsMobile'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerHTML = html;
+        el.querySelectorAll('.rm-cart-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            playSound('delete');
+            cart.splice(parseInt(btn.getAttribute('data-rm-idx'), 10), 1);
+            renderCart();
+          });
+        });
+        el.querySelectorAll('.cart-qty-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = parseInt(btn.getAttribute('data-qty-idx'), 10);
+            const delta = parseInt(btn.getAttribute('data-delta'), 10);
+            if (!cart[idx]) return;
+            cart[idx].qty += delta;
+            if (cart[idx].qty <= 0) {
+              cart.splice(idx, 1);
+              playSound('delete');
+            } else {
+              playSound('tap');
+            }
+            renderCart();
+          });
+        });
+        el.querySelectorAll('.cart-size-select').forEach((sel) => {
+          sel.addEventListener('change', () => {
+            const idx = parseInt(sel.getAttribute('data-size-cart-idx'), 10);
+            const c = cart[idx];
+            const item = menu.find((m) => m.id === c?.itemId);
+            const newSize = item?.sizes.find((s) => s.label === sel.value);
+            if (c && newSize) {
+              c.size = newSize.label;
+              c.unitPrice = newSize.price;
+              playSound('tap');
+              renderCart();
+            }
+          });
+        });
+      });
+      refreshIcons();
+    }
+
+    function clearCart() {
+      if (!cart.length) return;
+      cart = [];
+      renderCart();
+      playSound('delete');
+      showToast('Order cleared');
+    }
+
+    function confirmOrder(source) {
+      if (!cart.length) {
+        showToast('Add at least one item first', 'error');
+        return;
+      }
+      const inputId = source === 'mobile' ? 'customerNameMobile' : 'customerNameDesktop';
+      const nameInput = document.getElementById(inputId);
+      const customerName = (nameInput?.value || '').trim();
+      if (!customerName) {
+        showToast('Please enter customer name', 'error');
+        nameInput?.focus();
+        return;
+      }
+      orderCounter += 1;
+      localStorage.setItem(KEYS.orderCounter, String(orderCounter));
+      const total = cart.reduce((s, c) => s + (c.unitPrice + (c.addMilk ? 10 : 0)) * c.qty, 0);
+      const itemCount = cart.reduce((s, c) => s + c.qty, 0);
+      const newOrder = {
+        id: 'ord-' + Date.now(),
+        number: '#' + String(orderCounter).padStart(3, '0'),
+        customerName,
+        items: cart.map((c) => ({ ...c })),
+        total,
+        itemCount,
+        date: getTodayDateStr(),
+        time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+        status: 'preparing',
+      };
+      orders.push(newOrder);
+      saveJSON(KEYS.orders, orders);
+      cart = [];
+      if (nameInput) nameInput.value = '';
+      renderCart();
+      updatePreparingBadge();
+      if (source === 'mobile') {
+        document.getElementById('mobileCartBackdrop')?.classList.add('opacity-0');
+        document.getElementById('mobileCartPanel')?.classList.add('translate-y-full');
+        setTimeout(() => document.getElementById('mobileCartDrawer')?.classList.add('hidden'), 200);
+      }
+      playSound('confirm');
+      showToast(`Order ${newOrder.number} confirmed for ${customerName}`);
+      renderPreparingOrders();
+    }
+
+    function renderPreparingOrders() {
+      const active = orders.filter((o) => o.status === 'preparing');
+      const chip = document.getElementById('activeOrdersChip');
+      const empty = document.getElementById('preparingEmptyState');
+      const row = document.getElementById('preparingCardsRow');
+      if (chip) chip.textContent = `${active.length} active`;
+      if (!row || !empty) return;
+
+      if (!active.length) {
+        row.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.classList.add('flex');
+        refreshIcons();
+        return;
+      }
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+
+      row.innerHTML = active.map((ord, idx) => {
+        const isCurrent = idx === 0;
+        const isExpanded = isCurrent || expandedOrderIds.has(ord.id);
+        const tagHtml = isCurrent
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium">Current</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-medium">Queue</span>`;
+
+        const itemsHtml = ord.items.map((it) => {
+          const linePrice = (it.unitPrice + (it.addMilk ? 10 : 0)) * it.qty;
+          const subtitle = [it.size, it.flavor, it.addMilk ? '+ Milk' : ''].filter(Boolean).join(' • ');
+          return `
+            <div class="flex items-start justify-between gap-2 py-1.5">
+              <div class="min-w-0">
+                <p class="text-[13px] text-gray-900 leading-snug"><span class="text-gray-500">${it.qty}×</span> ${it.name}</p>
+                <p class="text-[11px] text-gray-500 mt-0.5">${subtitle}</p>
+              </div>
+              <span class="text-[13px] text-gray-700 shrink-0">${formatPeso(linePrice)}</span>
+            </div>`;
+        }).join('');
+
+        return `
+          <div data-ord-card="${ord.id}" class="bg-white border border-gray-200 rounded-2xl shadow-sm w-full md:w-[320px] shrink-0 flex flex-col overflow-hidden">
+            <button type="button" data-toggle-ord="${ord.id}" class="ord-accordion-btn w-full p-4 text-left flex flex-col gap-1.5 md:cursor-default">
+              <div class="flex items-center justify-between gap-2 w-full">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-800 text-xs font-medium">${ord.number}</span>
+                  ${tagHtml}
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] text-gray-500">
+                  <span>${ord.time}</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 md:hidden transition-transform ${isExpanded ? 'rotate-180' : ''}"></i>
+                </div>
+              </div>
+              <p class="text-[15px] font-medium text-gray-900 truncate">${ord.customerName}</p>
+            </button>
+
+            <div class="${isExpanded ? 'flex' : 'hidden'} md:flex flex-col border-t border-gray-100">
+              <div class="px-4 py-2.5 max-h-[240px] overflow-y-auto thin-scroll divide-y divide-gray-100">
+                ${itemsHtml}
+              </div>
+              <div class="p-4 pt-3 border-t border-gray-100 space-y-3 bg-white">
+                <div class="flex items-center justify-between text-sm font-medium text-gray-900">
+                  <span>Total</span>
+                  <span>${formatPeso(ord.total)}</span>
+                </div>
+                <button type="button" data-done-ord="${ord.id}" class="ord-done-btn btn-cta w-full py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5">
+                  <i data-lucide="check" class="w-4 h-4"></i>
+                  <span>Mark as Done</span>
+                </button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      row.querySelectorAll('.ord-accordion-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (window.innerWidth >= 768) return;
+          const id = btn.getAttribute('data-toggle-ord');
+          if (expandedOrderIds.has(id)) {
+            expandedOrderIds.delete(id);
+          } else {
+            expandedOrderIds.add(id);
+          }
+          playSound('tap');
+          renderPreparingOrders();
+          const card = row.querySelector(`[data-ord-card="${id}"]`);
+          if (card && expandedOrderIds.has(id)) {
+            setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+          }
+        });
+      });
+
+      row.querySelectorAll('.ord-done-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-done-ord');
+          const ord = orders.find((o) => o.id === id);
+          if (!ord) return;
+          ord.status = 'completed';
+          expandedOrderIds.delete(id);
+          saveJSON(KEYS.orders, orders);
+          updatePreparingBadge();
+          playSound('confirm');
+          showToast(`Order ${ord.number} marked as done`);
+          renderPreparingOrders();
+        });
+      });
+
+      refreshIcons();
+    }
+
+    function updatePreparingBadge() {
+      const count = orders.filter((o) => o.status === 'preparing').length;
+      const desk = document.getElementById('preparingBadge');
+      const mob = document.getElementById('preparingBadgeMobile');
+      if (desk) {
+        desk.textContent = String(count);
+        desk.className = count > 0
+          ? 'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-medium bg-[#502825] text-white'
+          : 'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-medium bg-gray-200 text-gray-700';
+      }
+      if (mob) {
+        mob.textContent = String(count);
+        mob.classList.toggle('hidden', count === 0);
+        mob.classList.toggle('flex', count > 0);
+      }
+    }
+
+    // =========================================================================
+    // ANALYTICS (REAL DATA ONLY)
+    // =========================================================================
+    function renderAnalytics() {
+      const now = new Date();
+      let labels = [];
+      let salesData = [];
+      let totalSales = 0;
+      let totalOrders = 0;
+      let totalItems = 0;
+
+      if (analyticsRange === 'weekly') {
+        document.getElementById('chartTitle').textContent = 'Weekly Sales (Last 7 Days)';
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(now);
+          d.setDate(now.getDate() - i);
+          const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const dayOrders = orders.filter((o) => o.date === ds);
+          const s = dayOrders.reduce((acc, o) => acc + (o.total || 0), 0);
+          labels.push(d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
+          salesData.push(s);
+          totalSales += s;
+          totalOrders += dayOrders.length;
+          totalItems += dayOrders.reduce((acc, o) => acc + (o.itemCount || 0), 0);
+        }
+      } else if (analyticsRange === 'monthly') {
+        document.getElementById('chartTitle').textContent = `Monthly Sales (${now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })})`;
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        for (let day = 1; day <= daysInMonth; day++) {
+          const ds = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const dayOrders = orders.filter((o) => o.date === ds);
+          const s = dayOrders.reduce((acc, o) => acc + (o.total || 0), 0);
+          labels.push(`${now.toLocaleDateString('en-US', { month: 'short' })} ${day}`);
+          salesData.push(s);
+          totalSales += s;
+          totalOrders += dayOrders.length;
+          totalItems += dayOrders.reduce((acc, o) => acc + (o.itemCount || 0), 0);
+        }
+      } else {
+        const year = now.getFullYear();
+        document.getElementById('chartTitle').textContent = `Yearly Sales (${year})`;
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        for (let m = 0; m < 12; m++) {
+          const prefix = `${year}-${String(m + 1).padStart(2, '0')}-`;
+          const mOrders = orders.filter((o) => (o.date || '').startsWith(prefix));
+          const s = mOrders.reduce((acc, o) => acc + (o.total || 0), 0);
+          labels.push(months[m]);
+          salesData.push(s);
+          totalSales += s;
+          totalOrders += mOrders.length;
+          totalItems += mOrders.reduce((acc, o) => acc + (o.itemCount || 0), 0);
+        }
+      }
+
+      document.getElementById('kpiTotalSales').textContent = formatPeso(totalSales);
+      document.getElementById('kpiTotalOrders').textContent = String(totalOrders);
+      document.getElementById('kpiItemsSold').textContent = String(totalItems);
+
+      const maxVal = Math.max(...salesData, 0);
+      const yMax = maxVal === 0 ? 100 : Math.ceil(maxVal / 100) * 100;
+
+      const innerWrap = document.getElementById('chartInnerWrap');
+      if (innerWrap) {
+        const minWidth = Math.max(labels.length * 72, 480);
+        innerWrap.style.width = `${minWidth}px`;
+      }
+
+      const yCtx = document.getElementById('salesYAxisChart')?.getContext('2d');
+      const mainCtx = document.getElementById('salesChart')?.getContext('2d');
+      if (!yCtx || !mainCtx) return;
+
+      if (yAxisChartInstance) yAxisChartInstance.destroy();
+      if (chartInstance) chartInstance.destroy();
+
+      yAxisChartInstance = new Chart(yCtx, {
+        type: 'bar',
+        data: { labels: [''], datasets: [{ data: [0] }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          layout: { padding: { top: 8, bottom: 28, left: 6 } },
+          plugins: { legend: { display: false }, tooltip: { enabled: false } },
+          scales: {
+            x: { display: false },
+            y: {
+              beginAtZero: true,
+              max: yMax,
+              grid: { display: false, drawBorder: false },
+              border: { display: false },
+              ticks: {
+                color: '#6B7280',
+                font: { family: 'Geist, sans-serif', size: 11 },
+                padding: 8,
+                callback: (v) => '₱' + Number(v).toLocaleString('en-PH'),
+              },
+            },
+          },
+        },
+      });
+
+      chartInstance = new Chart(mainCtx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Sales',
+            data: salesData,
+            backgroundColor: '#502825',
+            borderRadius: 8,
+            maxBarThickness: 38,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 8, bottom: 4, right: 8 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` ${formatPeso(ctx.raw)}`,
+              },
+            },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: '#6B7280',
+                font: { family: 'Geist, sans-serif', size: 11 },
+                autoSkip: false,
+                maxRotation: 0,
+                minRotation: 0,
+              },
+            },
+            y: {
+              beginAtZero: true,
+              max: yMax,
+              grid: { color: '#F3F4F6' },
+              border: { display: false },
+              ticks: { display: false },
+            },
+          },
+        },
+      });
+    }
+
+    // =========================================================================
+    // PAYMENT GATEWAYS (QR Ph)
+    // =========================================================================
+    function maskAccountName(name) {
+      const trimmed = (name || '').trim();
+      if (!trimmed) return '';
+      return trimmed.split(/\s+/).map((word) => {
+        if (word.length <= 2) return word[0] + '*';
+        const showStart = word.length > 4 ? 2 : 1;
+        const showEnd = 1;
+        return word.slice(0, showStart) + '*'.repeat(Math.max(1, word.length - showStart - showEnd)) + word.slice(-showEnd);
+      }).join(' ');
+    }
+
+    function renderPayments() {
+      const tabsRow = document.getElementById('paymentTabsRow');
+      const empty = document.getElementById('paymentEmptyState');
+      const card = document.getElementById('paymentCardContainer');
+      if (!tabsRow || !empty || !card) return;
+
+      if (!paymentGateways.length) {
+        tabsRow.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.classList.add('flex');
+        card.classList.add('hidden');
+        card.classList.remove('flex');
+        refreshIcons();
+        return;
+      }
+
+      if (activePaymentIndex >= paymentGateways.length) activePaymentIndex = 0;
+
+      tabsRow.innerHTML = paymentGateways.map((_, idx) => {
+        const active = idx === activePaymentIndex;
+        const cls = active
+          ? 'bg-[#502825] text-white border-[#502825]'
+          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50';
+        return `<button type="button" data-pay-idx="${idx}" class="pay-tab-btn shrink-0 px-4 py-1.5 rounded-full border text-xs sm:text-[13px] font-medium transition-colors tap-scale ${cls}">Payment ${idx + 1}</button>`;
+      }).join('');
+
+      tabsRow.querySelectorAll('.pay-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          playSound('tap');
+          activePaymentIndex = parseInt(btn.getAttribute('data-pay-idx'), 10);
+          renderPayments();
+        });
+      });
+
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+      card.classList.remove('hidden');
+      card.classList.add('flex');
+
+      const gw = paymentGateways[activePaymentIndex];
+      document.getElementById('qrPhMerchantName').textContent = gw.maskedName || maskAccountName(gw.name);
+
+      const genWrap = document.getElementById('qrPhGeneratedWrap');
+      const fallbackImg = document.getElementById('qrPhFallbackImg');
+      const centerBadge = document.getElementById('qrPhCenterBadge');
+      genWrap.innerHTML = '';
+
+      if (gw.imageDataUrl) {
+        genWrap.classList.add('hidden');
+        fallbackImg.src = gw.imageDataUrl;
+        fallbackImg.classList.remove('hidden');
+        centerBadge.classList.add('hidden');
+      } else if (gw.payload && window.QRCode) {
+        genWrap.classList.remove('hidden');
+        fallbackImg.classList.add('hidden');
+        centerBadge.classList.remove('hidden');
+        new QRCode(genWrap, {
+          text: gw.payload,
+          width: 200,
+          height: 200,
+          colorDark: '#111827',
+          colorLight: '#FFFFFF',
+          correctLevel: QRCode.CorrectLevel.H,
+        });
+      }
+      refreshIcons();
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    // Logo Upload
+    document.getElementById('logoUploadBtn')?.addEventListener('click', () => {
+      document.getElementById('logoFileInput')?.click();
+    });
+    document.getElementById('logoFileInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        localStorage.setItem(KEYS.logo, reader.result);
+        applySavedLogo();
+        showToast('Logo updated');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Hamburger Menu
+    const hamburgerBtn = document.getElementById('hamburgerBtn');
+    const hamburgerMenu = document.getElementById('hamburgerMenu');
+    hamburgerBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = hamburgerMenu.classList.toggle('hidden');
+      hamburgerBtn.setAttribute('aria-expanded', String(!isHidden));
+    });
+    document.addEventListener('click', (e) => {
+      if (hamburgerMenu && !hamburgerMenu.contains(e.target) && !hamburgerBtn?.contains(e.target)) {
+        hamburgerMenu.classList.add('hidden');
+        hamburgerBtn?.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    // Sound Controls
+    document.getElementById('soundToggleSwitch')?.addEventListener('click', () => {
+      isMuted = !isMuted;
+      localStorage.setItem(KEYS.soundMuted, String(isMuted));
+      updateMuteUI();
+      if (!isMuted) playSound('tap');
+    });
+    document.getElementById('soundVolumeSlider')?.addEventListener('input', (e) => {
+      soundVolume = parseInt(e.target.value, 10);
+      localStorage.setItem(KEYS.soundVolume, String(soundVolume));
+      const volVal = document.getElementById('soundVolumeValue');
+      if (volVal) volVal.textContent = `${soundVolume}%`;
+    });
+    document.getElementById('soundVolumeSlider')?.addEventListener('change', () => {
+      if (!isMuted) playSound('tap');
+    });
+
+    // Global Modal Close Buttons & Backdrop
+    document.querySelectorAll('[data-close-modal]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.getAttribute('data-close-modal');
+        if (id) closeModal(id);
+      });
+    });
+
+    // Mobile Cart Drawer
+    document.getElementById('openMobileCartBtn')?.addEventListener('click', () => {
+      playSound('tap');
+      const drawer = document.getElementById('mobileCartDrawer');
+      drawer.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        document.getElementById('mobileCartBackdrop').classList.remove('opacity-0');
+        document.getElementById('mobileCartPanel').classList.remove('translate-y-full');
+      });
+    });
+    function closeMobileCartDrawer() {
+      document.getElementById('mobileCartBackdrop')?.classList.add('opacity-0');
+      document.getElementById('mobileCartPanel')?.classList.add('translate-y-full');
+      setTimeout(() => document.getElementById('mobileCartDrawer')?.classList.add('hidden'), 200);
+    }
+    document.getElementById('closeMobileCartBtn')?.addEventListener('click', closeMobileCartDrawer);
+    document.getElementById('mobileCartBackdrop')?.addEventListener('click', closeMobileCartDrawer);
+
+    // Clear & Confirm Cart
+    document.getElementById('clearCartBtnDesktop')?.addEventListener('click', clearCart);
+    document.getElementById('clearCartBtnMobile')?.addEventListener('click', clearCart);
+    document.getElementById('confirmOrderBtnDesktop')?.addEventListener('click', () => confirmOrder('desktop'));
+    document.getElementById('confirmOrderBtnMobile')?.addEventListener('click', () => confirmOrder('mobile'));
+
+    // Item Modal Controls
+    document.getElementById('itemQtyMinus')?.addEventListener('click', () => {
+      if (modalQty > 1) {
+        modalQty -= 1;
+        document.getElementById('itemQtyValue').textContent = String(modalQty);
+        playSound('tap');
+        updateModalPrice();
+      }
+    });
+    document.getElementById('itemQtyPlus')?.addEventListener('click', () => {
+      modalQty += 1;
+      document.getElementById('itemQtyValue').textContent = String(modalQty);
+      playSound('tap');
+      updateModalPrice();
+    });
+    document.getElementById('itemModalMilkCheck')?.addEventListener('change', () => {
+      playSound('tap');
+      updateModalPrice();
+    });
+    document.getElementById('itemModalAvailToggle')?.addEventListener('click', () => {
+      if (!activeModalItem) return;
+      activeModalItem.available = !activeModalItem.available;
+      saveJSON(KEYS.menu, menu);
+      const sw = document.getElementById('itemModalAvailToggle');
+      sw.setAttribute('data-checked', String(!activeModalItem.available));
+      sw.setAttribute('aria-checked', String(!activeModalItem.available));
+      renderProducts();
+      playSound('tap');
+      showToast(activeModalItem.available ? 'Marked as available' : 'Marked as unavailable');
+    });
+    document.getElementById('itemModalEditBtn')?.addEventListener('click', () => {
+      if (!activeModalItem) return;
+      const item = activeModalItem;
+      closeModal('itemModal');
+      setTimeout(() => openItemFormModal(item), 220);
+    });
+    document.getElementById('addToOrderModalBtn')?.addEventListener('click', () => {
+      if (!activeModalItem) return;
+      if (!activeModalItem.available) {
+        showToast('Item is marked as unavailable', 'error');
+        return;
+      }
+      const sizeObj = activeModalItem.sizes[selectedSizeIndex];
+      const addMilk = activeModalItem.category === 'Fruiteas' && document.getElementById('itemModalMilkCheck').checked;
+      cart.push({
+        itemId: activeModalItem.id,
+        name: activeModalItem.name,
+        category: activeModalItem.category,
+        size: sizeObj.label,
+        unitPrice: sizeObj.price,
+        flavor: selectedFlavor,
+        addMilk,
+        qty: modalQty,
+      });
+      renderCart();
+      closeModal('itemModal');
+      playSound('confirm');
+      showToast(`Added ${activeModalItem.name}`);
+    });
+
+    // Standalone Milk Add-on Modal
+    document.getElementById('openMilkAddonBtn')?.addEventListener('click', () => {
+      const fruiteas = cart
+        .map((c, idx) => ({ ...c, idx }))
+        .filter((c) => c.category === 'Fruiteas' && !c.addMilk);
+      const list = document.getElementById('milkAddonList');
+      if (!fruiteas.length) {
+        showToast('No eligible Fruitea without milk in order', 'error');
+        return;
+      }
+      list.innerHTML = fruiteas.map((c) => `
+        <label class="flex items-center justify-between p-3 rounded-xl border border-gray-200 bg-gray-50 cursor-pointer hover:bg-gray-100">
+          <div>
+            <p class="text-sm font-medium text-gray-900">${c.qty}× ${c.name}</p>
+            <p class="text-[11px] text-gray-500">${c.size}</p>
+          </div>
+          <input type="checkbox" value="${c.idx}" class="milk-target-check w-4 h-4 accent-[#502825]" checked />
+        </label>`).join('');
+      openModal('milkAddonModal');
+    });
+    document.getElementById('applyMilkAddonBtn')?.addEventListener('click', () => {
+      const checked = Array.from(document.querySelectorAll('.milk-target-check:checked')).map((el) => parseInt(el.value, 10));
+      if (!checked.length) {
+        showToast('Select at least one Fruitea', 'error');
+        return;
+      }
+      checked.forEach((idx) => {
+        if (cart[idx]) cart[idx].addMilk = true;
+      });
+      renderCart();
+      closeModal('milkAddonModal');
+      playSound('confirm');
+      showToast('Milk add-on applied');
+    });
+
+    // Add / Edit Item Form Modal
+    function addSizeRow(label = '', price = '') {
+      const container = document.getElementById('sizeRowsContainer');
+      const row = document.createElement('div');
+      row.className = 'size-row flex items-center gap-2';
+      row.innerHTML = `
+        <input type="text" placeholder="Size (e.g., 16oz)" value="${label}" required
+          class="size-label flex-1 px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs focus:outline-none focus:bg-white focus:border-gray-400" />
+        <input type="number" placeholder="Price" min="0" step="1" value="${price}" required
+          class="size-price w-24 px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs focus:outline-none focus:bg-white focus:border-gray-400" />
+        <button type="button" class="remove-size-row w-8 h-8 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 flex items-center justify-center shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>`;
+      row.querySelector('.remove-size-row').addEventListener('click', () => {
+        if (container.querySelectorAll('.size-row').length > 1) row.remove();
+      });
+      container.appendChild(row);
+      refreshIcons();
+    }
+
+    function renderCategoryDropdownOptions() {
+      const list = document.getElementById('categoryDropdownList');
+      const current = document.getElementById('newItemCategory').value;
+      list.innerHTML = categories.map((cat) => `
+        <button type="button" data-dd-cat="${cat}" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-gray-800 hover:bg-gray-100 text-left">
+          <span>${cat}</span>
+          ${cat === current ? '<i data-lucide="check" class="w-3.5 h-3.5 text-gray-900"></i>' : ''}
+        </button>`).join('');
+      list.querySelectorAll('[data-dd-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-dd-cat');
+          document.getElementById('newItemCategory').value = val;
+          document.getElementById('categoryDropdownLabel').textContent = val;
+          document.getElementById('categoryDropdownPopover').classList.add('hidden');
+          renderCategoryDropdownOptions();
+        });
+      });
+      refreshIcons();
+    }
+
+    function openItemFormModal(item = null) {
+      editingItemId = item ? item.id : null;
+      uploadedNewItemImage = item?.image || '';
+      document.getElementById('itemFormModalTitle').textContent = item ? 'Edit Menu Item' : 'Add New Menu Item';
+      document.getElementById('itemFormModalSubtitle').textContent = item ? 'Update details or remove item' : 'Create a new product for CoffeeTeaRia';
+      document.getElementById('newItemName').value = item?.name || '';
+      const cat = item?.category || categories[0] || 'Milk Tea';
+      document.getElementById('newItemCategory').value = cat;
+      document.getElementById('categoryDropdownLabel').textContent = cat;
+      document.getElementById('newItemFlavors').value = item?.flavors ? item.flavors.join(', ') : '';
+      document.getElementById('newItemImageUrl').value = item?.image && !item.image.startsWith('data:') ? item.image : '';
+      document.getElementById('newItemFileName').classList.add('hidden');
+      const delBtn = document.getElementById('deleteFromEditBtn');
+      delBtn.classList.toggle('hidden', !item);
+      delBtn.classList.toggle('flex', !!item);
+      document.getElementById('sizeRowsContainer').innerHTML = '';
+      if (item && item.sizes?.length) {
+        item.sizes.forEach((s) => addSizeRow(s.label, s.price));
+      } else {
+        addSizeRow('16oz', '');
+      }
+      renderCategoryDropdownOptions();
+      openModal('addItemModal');
+    }
+
+    document.getElementById('menuAddItemBtn')?.addEventListener('click', () => {
+      hamburgerMenu?.classList.add('hidden');
+      openItemFormModal(null);
+    });
+    document.getElementById('addSizeRowBtn')?.addEventListener('click', () => addSizeRow());
+    document.getElementById('categoryDropdownTrigger')?.addEventListener('click', () => {
+      document.getElementById('categoryDropdownPopover').classList.toggle('hidden');
+    });
+    document.getElementById('showAddCategoryBtn')?.addEventListener('click', () => {
+      document.getElementById('addCategoryInlineWrap').classList.toggle('hidden');
+      document.getElementById('newCategoryInput').focus();
+    });
+    document.getElementById('saveNewCategoryBtn')?.addEventListener('click', () => {
+      const val = document.getElementById('newCategoryInput').value.trim();
+      if (!val) return;
+      if (!categories.includes(val)) {
+        categories.push(val);
+        saveJSON(KEYS.categories, categories);
+        renderCategories();
+      }
+      document.getElementById('newItemCategory').value = val;
+      document.getElementById('categoryDropdownLabel').textContent = val;
+      document.getElementById('newCategoryInput').value = '';
+      document.getElementById('addCategoryInlineWrap').classList.add('hidden');
+      renderCategoryDropdownOptions();
+      showToast(`Category "${val}" added`);
+    });
+    document.getElementById('newItemImageFile')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        uploadedNewItemImage = reader.result;
+        const fn = document.getElementById('newItemFileName');
+        fn.textContent = `Selected: ${file.name}`;
+        fn.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('addItemForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newItemName').value.trim();
+      const category = document.getElementById('newItemCategory').value;
+      const flavorsRaw = document.getElementById('newItemFlavors').value.trim();
+      const flavors = flavorsRaw ? flavorsRaw.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+      const urlVal = document.getElementById('newItemImageUrl').value.trim();
+      const image = urlVal || uploadedNewItemImage || '';
+      const sizes = Array.from(document.querySelectorAll('#sizeRowsContainer .size-row')).map((r) => ({
+        label: r.querySelector('.size-label').value.trim(),
+        price: Number(r.querySelector('.size-price').value),
+      })).filter((s) => s.label && !Number.isNaN(s.price));
+
+      if (!name || !sizes.length) {
+        showToast('Enter item name and at least one size', 'error');
+        return;
+      }
+
+      if (editingItemId) {
+        const idx = menu.findIndex((m) => m.id === editingItemId);
+        if (idx !== -1) {
+          menu[idx] = { ...menu[idx], name, category, sizes, flavors, image };
+        }
+        showToast(`Updated "${name}"`);
+      } else {
+        menu.push({ id: 'item-' + Date.now(), name, category, sizes, flavors, image, available: true });
+        showToast(`Added "${name}"`);
+      }
+      saveJSON(KEYS.menu, menu);
+      renderProducts();
+      closeModal('addItemModal');
+      playSound('confirm');
+    });
+
+    // Delete Item Flow
+    document.getElementById('deleteFromEditBtn')?.addEventListener('click', () => {
+      if (!editingItemId) return;
+      pendingDeleteItemId = editingItemId;
+      closeModal('addItemModal');
+      setTimeout(() => openModal('deleteModal'), 220);
+    });
+    document.getElementById('confirmDeleteBtn')?.addEventListener('click', () => {
+      if (!pendingDeleteItemId) return;
+      menu = menu.filter((m) => m.id !== pendingDeleteItemId);
+      saveJSON(KEYS.menu, menu);
+      pendingDeleteItemId = null;
+      renderProducts();
+      closeModal('deleteModal');
+      playSound('delete');
+      showToast('Item deleted from menu');
+    });
+
+    // Payment Modal & Exact QR Crop
+    document.getElementById('openAddPaymentBtn')?.addEventListener('click', () => {
+      pendingQrData = { payload: '', imageDataUrl: '' };
+      document.getElementById('addPaymentForm')?.reset();
+      document.getElementById('maskedPreviewText').textContent = 'Preview: —';
+      document.getElementById('paymentQrFileName').textContent = 'Tap to select QR image (exact copy)';
+      document.getElementById('qrDecodeStatus').classList.add('hidden');
+      openModal('addPaymentModal');
+    });
+    document.getElementById('paymentMerchantName')?.addEventListener('input', (e) => {
+      const m = maskAccountName(e.target.value);
+      document.getElementById('maskedPreviewText').textContent = `Preview: ${m || '—'}`;
+    });
+    document.getElementById('paymentQrFileInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      document.getElementById('paymentQrFileName').textContent = file.name;
+      const status = document.getElementById('qrDecodeStatus');
+      status.classList.remove('hidden');
+      status.textContent = 'Copying exact QR code...';
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        pendingQrData = { payload: '', imageDataUrl: dataUrl };
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const detected = window.jsQR ? jsQR(imgData.data, imgData.width, imgData.height) : null;
+            if (detected && detected.location) {
+              const loc = detected.location;
+              const xs = [loc.topLeftCorner.x, loc.topRightCorner.x, loc.bottomLeftCorner.x, loc.bottomRightCorner.x];
+              const ys = [loc.topLeftCorner.y, loc.topRightCorner.y, loc.bottomLeftCorner.y, loc.bottomRightCorner.y];
+              const minX = Math.min(...xs);
+              const maxX = Math.max(...xs);
+              const minY = Math.min(...ys);
+              const maxY = Math.max(...ys);
+              const qrSize = Math.max(maxX - minX, maxY - minY);
+              const cx = (minX + maxX) / 2;
+              const cy = (minY + maxY) / 2;
+              // Add clean white bleed space around the isolated QR code (disregarding surrounding UI/text)
+              const bleed = Math.round(qrSize * 0.12);
+              const outSize = Math.ceil(qrSize + bleed * 2);
+              const cropCanvas = document.createElement('canvas');
+              cropCanvas.width = outSize;
+              cropCanvas.height = outSize;
+              const cropCtx = cropCanvas.getContext('2d');
+              cropCtx.fillStyle = '#FFFFFF';
+              cropCtx.fillRect(0, 0, outSize, outSize);
+              const srcX = Math.max(0, Math.floor(minX));
+              const srcY = Math.max(0, Math.floor(minY));
+              const srcW = Math.min(img.width, Math.ceil(maxX)) - srcX;
+              const srcH = Math.min(img.height, Math.ceil(maxY)) - srcY;
+              const dstX = Math.round((outSize - srcW) / 2);
+              const dstY = Math.round((outSize - srcH) / 2);
+              cropCtx.drawImage(img, srcX, srcY, srcW, srcH, dstX, dstY, srcW, srcH);
+              pendingQrData.imageDataUrl = cropCanvas.toDataURL('image/png');
+              status.textContent = 'QR code isolated & cropped with clean white bleed space.';
+            } else {
+              status.textContent = 'Could not auto-detect QR bounds; using uploaded image.';
+            }
+          } catch {
+            status.textContent = 'Using exact uploaded image.';
+          }
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('addPaymentForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('paymentMerchantName').value.trim();
+      if (!name || (!pendingQrData.payload && !pendingQrData.imageDataUrl)) {
+        showToast('Enter name and upload a QR image', 'error');
+        return;
+      }
+      paymentGateways.push({
+        id: 'pay-' + Date.now(),
+        name,
+        maskedName: maskAccountName(name),
+        payload: pendingQrData.payload,
+        imageDataUrl: pendingQrData.imageDataUrl,
+      });
+      saveJSON(KEYS.payments, paymentGateways);
+      activePaymentIndex = paymentGateways.length - 1;
+      closeModal('addPaymentModal');
+      renderPayments();
+      playSound('confirm');
+      showToast(`Added Payment ${paymentGateways.length}`);
+    });
+    document.getElementById('deleteActivePaymentBtn')?.addEventListener('click', () => {
+      if (!paymentGateways.length) return;
+      const gw = paymentGateways[activePaymentIndex];
+      const txt = document.getElementById('deletePaymentModalText');
+      if (txt) {
+        txt.textContent = `Remove Payment ${activePaymentIndex + 1} (${gw.maskedName || gw.name}) from your Payment tab?`;
+      }
+      openModal('deletePaymentModal');
+    });
+    document.getElementById('confirmDeletePaymentBtn')?.addEventListener('click', () => {
+      if (!paymentGateways.length) return;
+      paymentGateways.splice(activePaymentIndex, 1);
+      saveJSON(KEYS.payments, paymentGateways);
+      activePaymentIndex = Math.max(0, activePaymentIndex - 1);
+      closeModal('deletePaymentModal');
+      renderPayments();
+      playSound('delete');
+      showToast('Payment gateway removed');
+    });
+
+    // Analytics Range Tabs (Weekly / Monthly / Yearly)
+    document.querySelectorAll('.analytics-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        analyticsRange = btn.getAttribute('data-range');
+        document.querySelectorAll('.analytics-tab').forEach((b) => {
+          const active = b.getAttribute('data-range') === analyticsRange;
+          b.classList.toggle('bg-[#502825]', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-gray-600', !active);
+          b.classList.toggle('hover:text-gray-900', !active);
+        });
+        playSound('tap');
+        renderAnalytics();
+      });
+    });
+
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+    applySavedLogo();
+    updateMuteUI();
+    renderCategories();
+    renderProducts();
+    renderCart();
+    updatePreparingBadge();
+    renderPayments();
+    refreshIcons();
+  </script>
+</body>
+</html>
